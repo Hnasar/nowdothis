@@ -322,8 +322,9 @@
   #timer-reset { position: relative; z-index: 2; min-height: 28px; }
   .timer-clock, .timer-mini { cursor: pointer; }
   .timer-mini { display: none; text-align: center; font-variant-numeric: tabular-nums; }
-  .timer.compact { justify-content: center; }
-  .timer.compact > :not(.timer-mini) { display: none !important; }
+  .timer.compact { justify-content: center; gap: 0.45rem; }
+  .timer.compact > :not(.timer-mini):not(#timer-alarm) { display: none !important; }
+  .timer.compact:not(.alarm-on) #timer-alarm { display: none !important; }
   .timer.compact .timer-mini { display: block; }
   .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .timer-resets { opacity: 0.6; white-space: nowrap; }
@@ -1554,7 +1555,19 @@
     const elapsedMs = startedAt ? Math.max(0, now - startedAt) : 0;
     const elapsed = Math.floor(elapsedMs / 1000);
     const task = currentTask();
-    els.timerMini.textContent = nowLabel;
+    let miniText = formatCountdown(goalSec * 1000);
+    if (waitAnchorMs) {
+      miniText = formatCountdown(waitAnchorMs - now);
+    } else if (startedAt) {
+      const remainingMs = goalSec * 1000 - elapsedMs;
+      if (remainingMs >= 0) {
+        miniText = formatCountdown(remainingMs);
+      } else {
+        const over = Math.floor(-remainingMs / 1000);
+        miniText = `-${pad(Math.floor(over / 60))}:${pad(over % 60)}`;
+      }
+    }
+    els.timerMini.textContent = miniText;
     els.timerTotal.textContent = formatTotalMinutes(totalTaskMinutes());
     if (waitAnchorMs) {
       const end = new Date(waitAnchorMs + goalSec * 1000);
@@ -2242,6 +2255,7 @@
     els.waitAlarm.textContent = alarmEnabled ? 'alarm on' : 'alarm off';
     els.waitAlarm.setAttribute('aria-pressed', alarmEnabled ? 'true' : 'false');
     els.timerAlarm.setAttribute('aria-pressed', alarmEnabled ? 'true' : 'false');
+    els.timer.classList.toggle('alarm-on', alarmEnabled);
     els.timerAlarm.title = alarmEnabled ? 'Task alarm on' : 'Task alarm off';
     els.timerAlarm.setAttribute('aria-label', els.timerAlarm.title);
   }
