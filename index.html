@@ -259,50 +259,53 @@
   .popover {
     position: absolute;
     right: 0;
-    bottom: calc(100% + 0.6rem);
-    width: min(20rem, calc(100vw - 1.5rem));
+    bottom: calc(100% + 0.75rem);
+    width: min(19rem, calc(100vw - 1.5rem));
     background: var(--bg);
     color: var(--fg);
     border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    padding: 1rem;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    border-radius: 0.5rem;
+    padding: 1.1rem;
     letter-spacing: normal;
     text-transform: none;
   }
   .popover-title {
-    font-size: 0.75rem;
-    letter-spacing: 0.12em;
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--muted);
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.9rem;
   }
   #qr {
     display: block;
-    width: 190px;
-    height: 190px;
-    margin: 0 auto 0.75rem;
+    width: 176px;
+    height: 176px;
+    margin: 0 auto 0.9rem;
     background: #fff;
-    border-radius: 0.4rem;
-    padding: 0.4rem;
+    border-radius: 0.25rem;
+    padding: 0;
     image-rendering: pixelated;
   }
-  .popover-row { display: flex; gap: 0.4rem; }
+  .popover-row { display: flex; gap: 0.4rem; align-items: center; }
   .popover-row input {
     flex: 1;
     min-width: 0;
     background: transparent;
     color: var(--muted);
     border: 1px solid var(--line);
-    border-radius: 0.4rem;
-    padding: 0.4rem 0.5rem;
+    border-radius: 999px;
+    padding: 0.5rem 0.9rem;
     font: inherit;
     font-size: 0.75rem;
     outline: none;
   }
   .popover-row input:focus { border-color: var(--fg); }
-  .popover-row button { padding: 0.35rem 0.8rem; font-size: 0.8rem; }
-  .popover .hint { margin-top: 0.5rem; display: block; }
+  .popover-row button {
+    flex: none;
+    font-size: 0.8rem;
+    padding: 0.45rem 1rem;
+  }
+  .popover .hint { margin-top: 0.6rem; display: block; font-size: 0.8rem; }
   body.focus-mode .corner { left: auto; right: clamp(0.75rem, 3vw, 1.25rem); }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
@@ -659,8 +662,7 @@
       els.shareUrl.value = url;
       const ok = renderQr(url, els.qr);
       if (ok) els.qr.style.visibility = 'visible';
-      els.shareMsg.textContent = ok ? '' : 'too long for a QR code — copy the link instead';
-      try { await navigator.clipboard.writeText(url); els.shareMsg.textContent = 'link copied'; } catch {}
+      els.shareMsg.textContent = ok ? 'scan the code or copy the link' : 'too long for a QR code — copy the link instead';
     } catch {
       els.shareMsg.textContent = 'could not create link';
     }
@@ -681,11 +683,10 @@
     els.shareUrl.select();
     try {
       await navigator.clipboard.writeText(els.shareUrl.value);
-      els.shareMsg.textContent = 'link copied';
     } catch {
       document.execCommand('copy');
-      els.shareMsg.textContent = 'link copied';
     }
+    closeSharePopover();
   });
   document.addEventListener('click', (e) => {
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
