@@ -367,7 +367,27 @@
   }
   body.idle { cursor: none; }
 
-  .all-done h1 { font-size: clamp(2.25rem, 9vw, 6.5rem); margin: 0 0 2rem; letter-spacing: -0.03em; }
+  .all-done h1 { font-size: clamp(2.25rem, 9vw, 6.5rem); margin: 0 0 1.25rem; letter-spacing: -0.03em; }
+  .finished-task {
+    max-width: min(24ch, 100%);
+    margin: 0 0 0.75rem;
+    font-size: clamp(1.4rem, 4vw, 2.4rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    text-align: center;
+    overflow-wrap: anywhere;
+    text-decoration: line-through;
+    text-decoration-thickness: 0.075em;
+    text-decoration-color: var(--fg);
+  }
+  .finished-stats {
+    margin: 0 0 2rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+    text-align: center;
+  }
   #celebrate {
     position: fixed;
     inset: 0;
@@ -690,6 +710,8 @@
 
   <section id="finished" class="all-done" aria-live="polite">
     <h1>All done.</h1>
+    <div class="finished-task" id="finished-task" hidden></div>
+    <div class="finished-stats" id="finished-stats" hidden></div>
     <button id="again" type="button">new list</button>
   </section>
 </main>
@@ -732,6 +754,7 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
+    finishedTask: $('finished-task'), finishedStats: $('finished-stats'),
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
     again: $('again'), meta: $('meta'), progress: $('progress'),
@@ -1663,11 +1686,37 @@
     } catch {}
   }
 
+  function renderFinished() {
+    const last = state.tasks[state.tasks.length - 1];
+    const lastTask = typeof last === 'string' ? parseLine(last) : last;
+    if (lastTask && lastTask.text) {
+      els.finishedTask.textContent = lastTask.text;
+      els.finishedTask.hidden = false;
+    } else {
+      els.finishedTask.hidden = true;
+    }
+    if (state.tasks.length) {
+      const expectedMins = state.tasks.reduce((sum, t) => {
+        const task = typeof t === 'string' ? parseLine(t) : t;
+        return sum + ((task && task.minutes) || defaultMinutes);
+      }, 0);
+      const actualMins = state.tasks.reduce((sum, t) => {
+        const task = typeof t === 'string' ? parseLine(t) : t;
+        return sum + (task && typeof task.actualSeconds === 'number' ? task.actualSeconds / 60 : 0);
+      }, 0);
+      els.finishedStats.textContent = `expected ${formatTotalMinutes(expectedMins)} / actual ${formatTotalMinutes(actualMins)}`;
+      els.finishedStats.hidden = false;
+    } else {
+      els.finishedStats.hidden = true;
+    }
+  }
+
   function show(name) {
     for (const [key, el] of [['list', els.list], ['focus', els.focus], ['finished', els.finished]]) {
       el.classList.toggle('active', key === name);
       if (key === 'focus') el.classList.toggle('focus', key === name);
     }
+    if (name === 'finished') renderFinished();
     els.meta.hidden = name !== 'focus';
     if (name === 'list') hideUndoToast();
     document.body.classList.toggle('focus-mode', name === 'focus');
