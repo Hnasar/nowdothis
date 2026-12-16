@@ -1,0 +1,3 @@
+# Local development only — copy to .dev.vars (ignored by git) and fill in.
+# In production, VAPID_PRIVATE_JWK is stored as a Cloudflare Worker secret.
+VAPID_PRIVATE_JWK={"kty":"EC","crv":"P-256","x":"...","y":"...","d":"..."}

@@ -495,6 +495,7 @@
     padding: 0.45rem 0.8rem;
   }
   .popover .hint { margin-top: 0.6rem; display: block; font-size: 0.8rem; }
+  .popover .note { margin: -0.4rem 0 0.8rem; font-size: 0.75rem; line-height: 1.5; }
   .popover-sep { height: 1px; background: var(--line); margin: 0.9rem 0; }
   #scan-wrap { margin-top: 0.6rem; }
   #scan-video {
@@ -592,6 +593,9 @@
     outline: none;
   }
   .tool .default-row input:focus { border-color: var(--fg); }
+  .tool .check-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; cursor: pointer; }
+  .tool .check-row input { width: 1rem; height: 1rem; accent-color: var(--fg); margin: 0; }
+  .tool .tool-note { margin: 0.65rem 0 0; font-size: 0.75rem; line-height: 1.5; }
   .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
@@ -669,6 +673,8 @@
         </summary>
         <div class="tool-panel">
           <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
+          <label class="check-row"><input id="notify-task" type="checkbox"> include task name in notifications</label>
+          <p class="tool-note">Alarms can chime, vibrate, flash the screen, and send notifications. Push notifications are delivered via Cloudflare; task names stay hidden unless enabled.</p>
         </div>
       </details>
       <details class="tool">
@@ -737,6 +743,7 @@
     </div>
     <div class="popover-sep"></div>
     <div class="popover-title">Share a copy of this list</div>
+    <div class="hint note">anyone with this link or QR can read the list</div>
     <canvas id="qr" width="220" height="220" aria-label="QR code for the share link"></canvas>
     <div class="popover-row">
       <input id="share-url" type="text" readonly aria-label="Share link" spellcheck="false">
@@ -765,7 +772,7 @@
     timerNow: $('timer-now'), timerEnd: $('timer-end'), timerAllEnd: $('timer-all-end'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
-    defaultMin: $('default-min'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
+    defaultMin: $('default-min'), notifyTask: $('notify-task'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitCountdown: $('wait-countdown'), waitNext: $('wait-next'),
     waitNow: $('wait-now'), waitAlarm: $('wait-alarm'), screenFlash: $('screen-flash'),
@@ -782,6 +789,9 @@
   const THEME_KEY = 'nowdothis.theme';
   const DEFAULT_KEY = 'nowdothis.defaultMinutes';
   const ALARM_KEY = 'nowdothis.alarm';
+  const NOTIFY_TASK_KEY = 'nowdothis.notifyTaskName';
+  let notifyTaskName = false;
+  try { notifyTaskName = localStorage.getItem(NOTIFY_TASK_KEY) === '1'; } catch {}
   const PUSH_ENDPOINT = 'https://nowdothis-push.hnasarat.workers.dev';
   const VAPID_PUBLIC_KEY = 'BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ';
   const PUSH_DEVICE_KEY = 'nowdothis.deviceId';
@@ -807,6 +817,12 @@
       if (timerId) renderTimer();
     }
     els.defaultMin.value = defaultMinutes;
+  });
+  els.notifyTask.checked = notifyTaskName;
+  els.notifyTask.addEventListener('change', () => {
+    notifyTaskName = els.notifyTask.checked;
+    try { localStorage.setItem(NOTIFY_TASK_KEY, notifyTaskName ? '1' : '0'); } catch {}
+    if (alarmEnabled) updateCurrentPush();
   });
   const CELEBRATE_KEY = 'nowdothis.celebrate';
   const celebrateCanvas = $('celebrate');
@@ -841,24 +857,58 @@
     }
     return 'r' + b64url(data);
   }
+  const MAX_SHARE_PAYLOAD = 16000;
+  const MAX_SHARE_BYTES = 128 * 1024;
+  const MAX_SHARE_TASKS = 300;
+  const MAX_SHARE_TEXT = 500;
+  async function readLimitedText(stream, maxBytes) {
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        reader.cancel();
+        throw new Error('payload too large');
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return new TextDecoder().decode(out);
+  }
   async function decodeTasks(payload) {
+    if (typeof payload !== 'string' || !payload || payload.length > MAX_SHARE_PAYLOAD) return [];
     let text;
     if (payload[0] === 'r') {
-      text = new TextDecoder().decode(unb64url(payload.slice(1)));
+      const bytes = unb64url(payload.slice(1));
+      if (bytes.length > MAX_SHARE_BYTES) return [];
+      text = new TextDecoder().decode(bytes);
     } else {
       const compressed = payload[0] === 'z' ? payload.slice(1) : payload;
       const stream = new Blob([unb64url(compressed)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      text = await new Response(stream).text();
+      text = await readLimitedText(stream, MAX_SHARE_BYTES);
     }
     const raw = JSON.parse(text);
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((e) => Array.isArray(e) && typeof e[0] === 'string')
+      .slice(0, MAX_SHARE_TASKS)
       .map(([text, minutes, done, start]) => ({
-        text: text.trim(),
-        minutes: typeof minutes === 'number' && minutes > 0 ? minutes : null,
+        text: text.trim().slice(0, MAX_SHARE_TEXT),
+        minutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0
+          ? Math.min(minutes, 24 * 60)
+          : null,
         ...(done ? { done: true } : {}),
-        ...(typeof start === 'number' && start >= 0 && start < 1440 ? { start } : {}),
+        ...(typeof start === 'number' && Number.isFinite(start) && start >= 0 && start < 1440
+          ? { start: Math.round(start) }
+          : {}),
       }))
       .filter((t) => t.text);
   }
@@ -1116,11 +1166,23 @@
     return /^[A-Za-z0-9_-]+$/.test(payload) ? payload : '';
   }
 
+  function confirmImport(tasks) {
+    const lines = tasks.slice(0, 8).map((t) => {
+      const dur = t.minutes ? ` (${formatDurationToken(t.minutes)})` : '';
+      return `${t.done ? '[x] ' : ''}${t.text}${dur}`;
+    });
+    const more = tasks.length > 8 ? `\n…and ${tasks.length - 8} more` : '';
+    return confirm(
+      `Replace current list with ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}?\n\n${lines.join('\n')}${more}`
+    );
+  }
+
   async function importSharedText(text) {
     const payload = extractSharePayload(text);
     if (!payload) throw new Error('invalid link');
     const tasks = await decodeTasks(payload);
     if (!tasks.length) throw new Error('empty list');
+    if (!confirmImport(tasks)) return false;
     const next = tasks.findIndex((t) => !t.done);
     state = { tasks, index: next === -1 ? tasks.length : next };
     save();
@@ -1128,6 +1190,7 @@
     closeSharePopover();
     if (state.index >= state.tasks.length) show('finished');
     else renderFocus();
+    return true;
   }
 
   async function importFromInput() {
@@ -1175,10 +1238,11 @@
         try {
           const codes = await detector.detect(els.scanVideo);
           if (codes && codes.length) {
+            stopCameraScan();
             try {
               await importSharedText(codes[0].rawValue || '');
             } catch {
-              els.scanMsg.textContent = 'not a now do this list';
+              els.importMsg.textContent = 'not a now do this list';
             }
           }
         } catch {} finally {
@@ -1256,6 +1320,13 @@
     else startCameraScan();
   });
   els.scanCancel.addEventListener('click', stopCameraScan);
+  function stopCameraIfActive() {
+    if (scanStream) stopCameraScan();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopCameraIfActive();
+  });
+  window.addEventListener('pagehide', stopCameraIfActive);
   document.addEventListener('click', (e) => {
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
   });
@@ -1381,7 +1452,10 @@
       alarmFired = true;
       state.alarmFired = true;
       save();
-      if (alarmEnabled) triggerAlarm("Time's up", `${task.text} — expected time reached`);
+      if (alarmEnabled) {
+        const message = alarmCopy('done', task.text);
+        triggerAlarm(message.title, message.body);
+      }
     }
     const resets = task.resets || 0;
     els.timerResets.hidden = resets === 0;
@@ -1873,19 +1947,36 @@
       });
     });
   }
+  function alarmCopy(kind, taskText) {
+    if (kind === 'start') {
+      return {
+        title: 'Time to start',
+        body: notifyTaskName && taskText ? taskText : 'Next task is ready',
+      };
+    }
+    return {
+      title: "Time's up",
+      body: notifyTaskName && taskText ? `${taskText} — expected time reached` : 'Expected task time reached',
+    };
+  }
   function updateCurrentPush() {
     if (!alarmEnabled) {
       cancelPush();
       return;
     }
     if (waiting && waitAnchorMs) {
-      schedulePush(waitAnchorMs, 'Time to start', currentTask().text);
+      const message = alarmCopy('start', currentTask().text);
+      schedulePush(waitAnchorMs, message.title, message.body);
       return;
     }
     if (startedAt) {
       const fireAt = startedAt + goalSec * 1000;
-      if (fireAt > Date.now() + 500) schedulePush(fireAt, "Time's up", `${currentTask().text} — expected time reached`);
-      else cancelPush();
+      if (fireAt > Date.now() + 500) {
+        const message = alarmCopy('done', currentTask().text);
+        schedulePush(fireAt, message.title, message.body);
+      } else {
+        cancelPush();
+      }
       return;
     }
     cancelPush();
@@ -2032,7 +2123,10 @@
       const nextTask = currentTask();
       stopWaiting();
       beginFocusTask(nextTask);
-      if (shouldAlarm) triggerAlarm('Time to start', nextTask.text);
+      if (shouldAlarm) {
+        const message = alarmCopy('start', nextTask.text);
+        triggerAlarm(message.title, message.body);
+      }
       return;
     }
     els.waitCountdown.textContent = formatCountdown(remaining);
@@ -2105,7 +2199,10 @@
         return;
       }
       beginFocusTask(task);
-      if (savedWait && alarmEnabled) triggerAlarm('Time to start', task.text);
+      if (savedWait && alarmEnabled) {
+        const message = alarmCopy('start', task.text);
+        triggerAlarm(message.title, message.body);
+      }
       return;
     }
     beginFocusTask(task);
@@ -2441,7 +2538,7 @@
     show('list');
     decodeTasks(shared[1]).then((tasks) => {
       if (!tasks.length) return;
-      if (!state.tasks.length || confirm(`Open shared list (${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'})?`)) {
+      if (!state.tasks.length || confirmImport(tasks)) {
         const next = tasks.findIndex((t) => !t.done);
         state = { tasks, index: next === -1 ? tasks.length : next };
         save();

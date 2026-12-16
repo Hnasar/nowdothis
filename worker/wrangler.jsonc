@@ -2,6 +2,11 @@
   "name": "nowdothis-push",
   "main": "src/index.js",
   "compatibility_date": "2026-12-16",
+  "workers_dev": true,
+  "vars": {
+    "VAPID_PUBLIC_KEY": "BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ",
+    "VAPID_SUBJECT": "mailto:Hnasarat@gmail.com"
+  },
   "durable_objects": {
     "bindings": [
       { "name": "ALARMS", "class_name": "AlarmScheduler" }

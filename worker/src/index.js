@@ -140,6 +140,24 @@ export class AlarmScheduler {
       await this.state.storage.deleteAlarm();
       return Response.json({ ok: true });
     }
+    if (url.pathname === '/rate' && request.method === 'POST') {
+      const opts = await request.json();
+      const windowMs = Math.max(1000, Number(opts.windowMs) || 60000);
+      const limit = Math.max(1, Number(opts.limit) || 30);
+      const now = Date.now();
+      const bucket = Math.floor(now / windowMs);
+      const key = `rate:${bucket}`;
+      const count = (await this.state.storage.get(key)) || 0;
+      if (count >= limit) {
+        return Response.json({ ok: false }, { status: 429, headers: { 'Retry-After': String(Math.ceil(windowMs / 1000)) } });
+      }
+      await this.state.storage.put(key, count + 1);
+      const entries = await this.state.storage.list({ prefix: 'rate:' });
+      for (const [k] of entries) {
+        if (k !== key) await this.state.storage.delete(k);
+      }
+      return Response.json({ ok: true });
+    }
     return new Response('not found', { status: 404 });
   }
 
@@ -181,11 +199,27 @@ function corsHeaders(origin) {
   };
 }
 
+function allowedPushEndpoint(endpoint) {
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:') return false;
+    if (url.port && url.port !== '443') return false;
+    const host = url.hostname.toLowerCase();
+    return host === 'fcm.googleapis.com' ||
+      host === 'updates.push.services.mozilla.com' ||
+      host === 'web.push.apple.com' ||
+      host === 'notify.windows.com' ||
+      host.endsWith('.notify.windows.com');
+  } catch {
+    return false;
+  }
+}
+
 function validSubscription(sub) {
   return sub &&
     typeof sub.endpoint === 'string' &&
-    sub.endpoint.startsWith('https://') &&
     sub.endpoint.length < 1000 &&
+    allowedPushEndpoint(sub.endpoint) &&
     sub.keys &&
     typeof sub.keys.p256dh === 'string' && sub.keys.p256dh.length > 40 && sub.keys.p256dh.length < 200 &&
     typeof sub.keys.auth === 'string' && sub.keys.auth.length > 8 && sub.keys.auth.length < 100;
@@ -214,13 +248,23 @@ export default {
       return new Response('forbidden', { status: 403, headers: cors });
     }
 
+    const MAX_BODY = 16384;
+    if (Number(request.headers.get('content-length') || 0) > MAX_BODY) {
+      return new Response('payload too large', { status: 413, headers: cors });
+    }
+    const raw = await request.text();
+    if (raw.length > MAX_BODY) {
+      return new Response('payload too large', { status: 413, headers: cors });
+    }
     let body;
     try {
-      body = await request.json();
+      body = JSON.parse(raw);
     } catch {
       return new Response('bad json', { status: 400, headers: cors });
     }
-    if (!validId(body.id)) return new Response('bad id', { status: 400, headers: cors });
+    if (!body || typeof body !== 'object' || !validId(body.id)) {
+      return new Response('bad id', { status: 400, headers: cors });
+    }
 
     const stub = env.ALARMS.get(env.ALARMS.idFromName(body.id));
 
@@ -232,17 +276,39 @@ export default {
     if (url.pathname === '/schedule') {
       const fireAt = Number(body.fireAt);
       const now = Date.now();
-      if (!Number.isFinite(fireAt) || fireAt <= now || fireAt > now + 7 * 24 * 3600 * 1000) {
+      if (!Number.isFinite(fireAt) || fireAt <= now + 100 || fireAt > now + 24 * 3600 * 1000) {
         return new Response('bad fireAt', { status: 400, headers: cors });
       }
       if (!validSubscription(body.subscription)) {
         return new Response('bad subscription', { status: 400, headers: cors });
       }
+      if (typeof body.title !== 'string' || typeof body.body !== 'string' ||
+          body.title.length > 120 || body.body.length > 240) {
+        return new Response('bad notification', { status: 400, headers: cors });
+      }
+
+      async function allow(rateId, limit) {
+        const rate = env.ALARMS.get(env.ALARMS.idFromName(rateId));
+        const res = await rate.fetch('https://alarm/rate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ limit, windowMs: 60000 }),
+        });
+        return res.ok;
+      }
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (!(await allow(`rate-ip-${ip}`, 30)) || !(await allow(`rate-device-${body.id}`, 20))) {
+        return new Response('too many requests', {
+          status: 429,
+          headers: { ...cors, 'Retry-After': '60' },
+        });
+      }
+
       const payload = {
         subscription: body.subscription,
         fireAt,
-        title: String(body.title || 'now do this').slice(0, 120),
-        body: String(body.body || '').slice(0, 240),
+        title: body.title.slice(0, 120),
+        body: body.body.slice(0, 240),
       };
       await stub.fetch('https://alarm/schedule', {
         method: 'POST',
