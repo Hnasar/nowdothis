@@ -1532,7 +1532,7 @@
       state.alarmFired = true;
       save();
       if (alarmEnabled) {
-        const message = alarmCopy('done', task.text);
+        const message = alarmCopy('done', task.text, goalSec);
         triggerAlarm(message.title, message.body);
       }
     }
@@ -2026,16 +2026,25 @@
       });
     });
   }
-  function alarmCopy(kind, taskText) {
+  function formatAlarmDuration(seconds) {
+    const clean = (n) => String(parseFloat(n.toFixed(2)));
+    if (seconds >= 3600) return `${clean(seconds / 3600)}hr`;
+    if (seconds >= 60) return `${Math.round(seconds / 60)}min`;
+    return `${Math.max(1, Math.round(seconds))}s`;
+  }
+  function alarmCopy(kind, taskText, durationSeconds) {
     if (kind === 'start') {
+      const label = taskText ? taskText.slice(0, 80) : '';
       return {
-        title: 'Time to start',
-        body: notifyTaskName && taskText ? taskText : 'Next task is ready',
+        title: 'Nowdothis',
+        body: notifyTaskName && label ? `Time to start: '${label}'` : 'Time to start',
       };
     }
+    const duration = formatAlarmDuration(durationSeconds || goalSec || defaultMinutes * 60);
+    const label = taskText ? taskText.slice(0, 80) : '';
     return {
-      title: "Time's up",
-      body: notifyTaskName && taskText ? `${taskText} — expected time reached` : 'Expected task time reached',
+      title: 'Nowdothis',
+      body: notifyTaskName && label ? `${duration} '${label}' task` : `${duration} task`,
     };
   }
   function updateCurrentPush() {
@@ -2051,7 +2060,7 @@
     if (startedAt) {
       const fireAt = startedAt + goalSec * 1000;
       if (fireAt > Date.now() + 500) {
-        const message = alarmCopy('done', currentTask().text);
+        const message = alarmCopy('done', currentTask().text, goalSec);
         schedulePush(fireAt, message.title, message.body);
       } else {
         cancelPush();
