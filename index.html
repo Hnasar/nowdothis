@@ -331,9 +331,9 @@
   }
   function startTimer(minutes) {
     goalSec = Math.round((minutes || 0) * 60) || GOAL;
-    const m = Math.round(goalSec / 60);
-    els.timerOf.textContent = `${m} min`;
-    els.timerReset.title = `Restart ${m} min timer`;
+    const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
+    els.timerOf.textContent = goalText;
+    els.timerReset.title = `Restart ${goalText} timer`;
     startedAt = Date.now();
     renderTimer();
     clearInterval(timerId);
