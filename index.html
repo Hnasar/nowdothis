@@ -331,15 +331,15 @@
     0%, 100% { opacity: 0.6; }
     12%, 82% { opacity: 1; }
   }
-  #timer-goal.alarm-flash { animation: goal-alarm-flash 1100ms ease; }
-  .timer-of.alarm-flash { animation: of-alarm-flash 1100ms ease; }
+  #timer-goal.alarm-flash { animation: goal-alarm-flash 2000ms ease; }
+  .timer-of.alarm-flash { animation: of-alarm-flash 2000ms ease; }
   @keyframes goal-alarm-flash {
     0%, 100% { background: transparent; color: inherit; }
-    10%, 55% { background: #e5533d; color: #fff; }
+    12%, 82% { background: #e5533d; color: #fff; }
   }
   @keyframes of-alarm-flash {
     0%, 100% { opacity: 0.6; }
-    10%, 55% { opacity: 1; }
+    12%, 82% { opacity: 1; }
   }
   .timer-track {
     flex: 1;
@@ -1346,10 +1346,11 @@
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.textContent = goalText;
     if (animate) {
+      const cls = alarmEnabled ? 'alarm-flash' : 'flash';
       for (const el of [els.timerGoal, els.timerOf]) {
-        el.classList.remove('flash');
+        el.classList.remove('flash', 'alarm-flash');
         void el.offsetWidth;
-        el.classList.add('flash');
+        el.classList.add(cls);
       }
     }
     startedAt = Date.now();
@@ -1717,12 +1718,11 @@
     alarmRingTimeout = setTimeout(() => els.timerAlarm.classList.remove('ringing'), 650);
   }
   function flashAlarmGoal() {
-    els.timerGoal.classList.remove('alarm-flash');
-    void els.timerGoal.offsetWidth;
-    els.timerGoal.classList.add('alarm-flash');
-    els.timerOf.classList.remove('alarm-flash');
-    void els.timerOf.offsetWidth;
-    els.timerOf.classList.add('alarm-flash');
+    for (const el of [els.timerGoal, els.timerOf]) {
+      el.classList.remove('flash', 'alarm-flash');
+      void el.offsetWidth;
+      el.classList.add('alarm-flash');
+    }
   }
   function toggleAlarm() {
     alarmEnabled = !alarmEnabled;
