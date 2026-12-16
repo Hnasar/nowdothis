@@ -204,6 +204,9 @@
     font-variant-numeric: tabular-nums;
   }
   .timer button:hover { background: transparent; color: var(--fg); }
+  .timer-of { opacity: 0.6; }
+  .timer-of::before { content: " / "; }
+  .timer-of:empty { display: none; }
   .timer-track {
     flex: 1;
     height: 2px;
@@ -241,7 +244,7 @@
 <body>
 <div class="timer" id="timer" role="timer" hidden>
   <button id="timer-reset" type="button" title="Restart timer" aria-label="Restart timer">
-    <span id="timer-label">00:00</span>
+    <span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span>
   </button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
 </div>
@@ -293,7 +296,7 @@
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
     again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
-    timerFill: $('timer-fill'), timerReset: $('timer-reset'),
+    timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
   };
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
@@ -328,6 +331,9 @@
   }
   function startTimer(minutes) {
     goalSec = Math.round((minutes || 0) * 60) || GOAL;
+    const m = Math.round(goalSec / 60);
+    els.timerOf.textContent = `${m} min`;
+    els.timerReset.title = `Restart ${m} min timer`;
     startedAt = Date.now();
     renderTimer();
     clearInterval(timerId);
