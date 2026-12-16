@@ -284,10 +284,30 @@
     font-variant-numeric: tabular-nums;
     touch-action: manipulation;
   }
-  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem !important; opacity: 0.6; position: relative; z-index: 2; }
-  #timer-alarm svg { display: block; pointer-events: none; }
+  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem !important; opacity: 0.75; position: relative; z-index: 2; }
+  #timer-alarm svg { display: block; pointer-events: none; transform-origin: 50% 70%; }
+  #timer-alarm .tomato-body { fill: currentColor; fill-opacity: 0.12; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  #timer-alarm .tomato-leaf,
+  #timer-alarm .tomato-hands,
+  #timer-alarm .tomato-slash { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #timer-alarm .tomato-hands { stroke-width: 1.6; }
   #timer-alarm[aria-pressed="true"] { opacity: 1; color: #e5533d; }
-  #timer-alarm[aria-pressed="true"] svg path:first-child { fill: currentColor; fill-opacity: 0.9; }
+  #timer-alarm[aria-pressed="true"] .tomato-body { fill: currentColor; fill-opacity: 0.95; stroke: currentColor; }
+  #timer-alarm[aria-pressed="true"] .tomato-hands { stroke: var(--bg); stroke-width: 1.8; }
+  #timer-alarm[aria-pressed="true"] .tomato-slash { display: none; }
+  #timer-alarm[aria-pressed="true"] svg { animation: tomato-jiggle 2.4s ease-in-out infinite; }
+  @keyframes tomato-jiggle {
+    0%, 58%, 100% { transform: rotate(0deg); }
+    63% { transform: rotate(-9deg); }
+    68% { transform: rotate(9deg); }
+    73% { transform: rotate(-7deg); }
+    78% { transform: rotate(6deg); }
+    83% { transform: rotate(-3deg); }
+    88% { transform: rotate(0deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #timer-alarm[aria-pressed="true"] svg { animation: none; }
+  }
   #timer-reset { position: relative; z-index: 2; min-height: 28px; }
   .timer-mini { display: none; width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
   .timer.compact { justify-content: center; }
@@ -563,9 +583,11 @@
 <body>
 <div class="timer" id="timer" role="timer" hidden title="Tap to toggle clock">
   <button id="timer-alarm" type="button" aria-pressed="false" aria-label="Task alarm off" title="Task alarm off">
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-      <path d="M12 7.4C7.7 7.4 4.5 10.1 4.5 13.7c0 3.5 3.2 6 7.5 6s7.5-2.5 7.5-6c0-3.6-3.2-6.3-7.5-6.3Z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
-      <path d="M12 7V4.4M12 7c-1.2-1.6-2.8-2-4.3-1.6.5 1.3 1.7 2.2 4.3 1.6Zm0 0c1.2-1.6 2.8-2 4.3-1.6-.5 1.3-1.7 2.2-4.3 1.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"></path>
+    <svg class="tomato" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path class="tomato-body" d="M12 7.4C7.7 7.4 4.5 10.1 4.5 13.7c0 3.5 3.2 6 7.5 6s7.5-2.5 7.5-6c0-3.6-3.2-6.3-7.5-6.3Z"></path>
+      <path class="tomato-leaf" d="M12 7V4.4M12 7c-1.2-1.6-2.8-2-4.3-1.6.5 1.3 1.7 2.2 4.3 1.6Zm0 0c1.2-1.6 2.8-2 4.3-1.6-.5 1.3-1.7 2.2-4.3 1.6Z"></path>
+      <path class="tomato-hands" d="M12 10.9v3l2.2 1.4"></path>
+      <path class="tomato-slash" d="M4 4 20 20"></path>
     </svg>
   </button>
   <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"><span id="timer-goal">00:00</span></span><span class="timer-of" id="timer-total"></span></span>
