@@ -331,6 +331,16 @@
     0%, 100% { opacity: 0.6; }
     12%, 82% { opacity: 1; }
   }
+  #timer-goal.alarm-flash { animation: goal-alarm-flash 1100ms ease; }
+  .timer-of.alarm-flash { animation: of-alarm-flash 1100ms ease; }
+  @keyframes goal-alarm-flash {
+    0%, 100% { background: transparent; color: inherit; }
+    10%, 55% { background: #e5533d; color: #fff; }
+  }
+  @keyframes of-alarm-flash {
+    0%, 100% { opacity: 0.6; }
+    10%, 55% { opacity: 1; }
+  }
   .timer-track {
     flex: 1;
     height: 2px;
@@ -1706,11 +1716,20 @@
     clearTimeout(alarmRingTimeout);
     alarmRingTimeout = setTimeout(() => els.timerAlarm.classList.remove('ringing'), 650);
   }
+  function flashAlarmGoal() {
+    els.timerGoal.classList.remove('alarm-flash');
+    void els.timerGoal.offsetWidth;
+    els.timerGoal.classList.add('alarm-flash');
+    els.timerOf.classList.remove('alarm-flash');
+    void els.timerOf.offsetWidth;
+    els.timerOf.classList.add('alarm-flash');
+  }
   function toggleAlarm() {
     alarmEnabled = !alarmEnabled;
     if (alarmEnabled) {
       ensureAudio();
       ringTomato();
+      flashAlarmGoal();
     }
     try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
     updateAlarmButton();
