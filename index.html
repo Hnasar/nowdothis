@@ -143,7 +143,14 @@
     flex: 1;
     justify-content: center;
     text-align: center;
-    gap: clamp(2rem, 8vh, 4.5rem);
+    gap: clamp(1.5rem, 6vh, 3rem);
+  }
+  .task-slot {
+    width: 100%;
+    height: clamp(9rem, 26vh, 18rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
   #task {
     position: relative;
@@ -435,6 +442,7 @@
     .corner > button { padding: 0.45rem 0.4rem; }
     .popover-row input { font-size: 16px; }
     textarea { padding: 1rem; font-size: 1.1rem; }
+    .task-slot { height: clamp(8rem, 24vh, 16rem); }
     #task { font-size: clamp(2.75rem, 14vw, 5rem); }
     #task[data-size="medium"] { font-size: clamp(2.25rem, 10.5vw, 4rem); }
     #task[data-size="long"] { font-size: clamp(1.9rem, 7.6vw, 3.5rem); }
@@ -489,7 +497,9 @@
   </section>
 
   <section id="focus" class="focus" aria-live="polite">
-    <h1 id="task"><span id="task-text"></span><span class="strike" aria-hidden="true"></span></h1>
+    <div class="task-slot" id="task-slot">
+      <h1 id="task"><span id="task-text"></span><span class="strike" aria-hidden="true"></span></h1>
+    </div>
     <div class="focus-actions">
       <button id="undo-toast" class="undo-toast" type="button" hidden>undo</button>
       <button id="done" class="done-btn" type="button">done</button>
@@ -541,6 +551,7 @@
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
+    taskSlot: $('task-slot'),
     again: $('again'), meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
@@ -1294,9 +1305,23 @@
     const len = task.length;
     els.task.dataset.size = len > 80 ? 'long' : len > 40 ? 'medium' : 'short';
     show('focus');
+    fitTaskFont();
     startTimer(currentTask());
     els.done.focus();
   }
+
+  function fitTaskFont() {
+    els.task.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(els.task).fontSize);
+    let guard = 0;
+    while (els.task.scrollHeight > els.taskSlot.clientHeight && size > 14 && guard++ < 60) {
+      size -= 2;
+      els.task.style.fontSize = `${size}px`;
+    }
+  }
+  window.addEventListener('resize', () => {
+    if (els.focus.classList.contains('active')) fitTaskFont();
+  });
 
   els.input.addEventListener('input', updateCount);
   els.ready.addEventListener('click', () => {
