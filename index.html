@@ -506,8 +506,9 @@
       }))
       .filter((t) => t.text);
   }
+  const SHARE_BASE = 'https://hnasar.github.io/nowdothis/';
   function shareUrlFor(payload) {
-    return `${location.origin}${location.pathname}#l=${payload}`;
+    return `${SHARE_BASE}#l=${payload}`;
   }
 
   // --- QR code encoder (byte mode, ECC level L, versions 1–10) ---
