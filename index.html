@@ -153,6 +153,8 @@
     max-width: min(22ch, 100%);
     transition: opacity 220ms ease 90ms, transform 260ms ease 90ms;
   }
+  #task[data-size="medium"] { font-size: clamp(2rem, 6.5vw, 4.5rem); }
+  #task[data-size="long"] { font-size: clamp(1.6rem, 5vw, 3.5rem); }
   #task .strike {
     position: absolute;
     left: -0.04em;
@@ -390,6 +392,13 @@
     .corner > button { padding: 0.45rem 0.4rem; }
     .popover-row input { font-size: 16px; }
     textarea { padding: 1rem; font-size: 1.1rem; }
+    #task { font-size: clamp(2.75rem, 14vw, 5rem); }
+    #task[data-size="medium"] { font-size: clamp(2.25rem, 10.5vw, 4rem); }
+    #task[data-size="long"] { font-size: clamp(1.9rem, 7.6vw, 3.5rem); }
+  }
+  @media (hover: none), (pointer: coarse) {
+    body.idle .timer { opacity: 1; }
+    body.idle { cursor: auto; }
   }
 </style>
 </head>
@@ -1077,11 +1086,9 @@
     void els.focus.offsetWidth;
     els.taskText.textContent = task;
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
-    // scale the type down for long tasks
+    // scale the type down for long tasks (sizes are set in CSS per breakpoint)
     const len = task.length;
-    if (len > 80) els.task.style.fontSize = 'clamp(1.6rem, 5vw, 3.5rem)';
-    else if (len > 40) els.task.style.fontSize = 'clamp(2rem, 6.5vw, 4.5rem)';
-    else els.task.style.fontSize = '';
+    els.task.dataset.size = len > 80 ? 'long' : len > 40 ? 'medium' : 'short';
     show('focus');
     startTimer(currentTask());
     els.done.focus();
