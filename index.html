@@ -782,6 +782,9 @@
   const THEME_KEY = 'nowdothis.theme';
   const DEFAULT_KEY = 'nowdothis.defaultMinutes';
   const ALARM_KEY = 'nowdothis.alarm';
+  const PUSH_ENDPOINT = 'https://nowdothis-push.hnasarat.workers.dev';
+  const VAPID_PUBLIC_KEY = 'BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ';
+  const PUSH_DEVICE_KEY = 'nowdothis.deviceId';
   let alarmEnabled = false;
   let defaultMinutes = 25;
   try {
@@ -1414,6 +1417,7 @@
     state.waitUntil = null;
     state.alarmFired = alarmFired || false;
     save();
+    updateCurrentPush();
     renderTimer();
     clearInterval(timerId);
     timerId = setInterval(renderTimer, 1000);
@@ -1425,6 +1429,7 @@
     if ('timerStartedAt' in state) delete state.timerStartedAt;
     if ('alarmFired' in state) delete state.alarmFired;
     alarmFired = false;
+    cancelPush();
   }
   function stopTimer() {
     freezeTimer();
@@ -1783,6 +1788,109 @@
     if (els.list.classList.contains('active')) updateCount();
   }, 10000);
 
+  let pushEpoch = 0;
+  let pushSetupPromise = null;
+  function b64urlFromBuffer(buffer) {
+    let s = '';
+    for (const b of new Uint8Array(buffer)) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+  function getDeviceId() {
+    let id = null;
+    try { id = localStorage.getItem(PUSH_DEVICE_KEY); } catch {}
+    if (!id) {
+      id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      id = id.replace(/[^A-Za-z0-9_-]/g, '');
+      if (id.length < 8) id += Math.random().toString(36).slice(2);
+      try { localStorage.setItem(PUSH_DEVICE_KEY, id); } catch {}
+    }
+    return id;
+  }
+  function pushReady() {
+    return 'serviceWorker' in navigator && 'PushManager' in window &&
+      'Notification' in window && Notification.permission === 'granted';
+  }
+  async function getPushSubscription() {
+    if (!PUSH_ENDPOINT || !pushReady()) return null;
+    if (!pushSetupPromise) {
+      pushSetupPromise = (async () => {
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+          });
+        }
+        return sub;
+      })().catch(() => {
+        pushSetupPromise = null;
+        return null;
+      });
+    }
+    return pushSetupPromise;
+  }
+  async function postPush(path, body) {
+    if (!PUSH_ENDPOINT) return;
+    try {
+      await fetch(PUSH_ENDPOINT + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        keepalive: true,
+      });
+    } catch {}
+  }
+  function cancelPush() {
+    pushEpoch++;
+    if (!PUSH_ENDPOINT || !('Notification' in window) || Notification.permission !== 'granted') return;
+    postPush('/cancel', { id: getDeviceId() });
+  }
+  function schedulePush(fireAt, title, body) {
+    const epoch = ++pushEpoch;
+    if (!alarmEnabled || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) return;
+    getPushSubscription().then((sub) => {
+      if (!sub || epoch !== pushEpoch || !alarmEnabled) return;
+      const json = sub.toJSON ? sub.toJSON() : {
+        endpoint: sub.endpoint,
+        keys: {
+          p256dh: b64urlFromBuffer(sub.getKey('p256dh')),
+          auth: b64urlFromBuffer(sub.getKey('auth')),
+        },
+      };
+      postPush('/schedule', {
+        id: getDeviceId(),
+        fireAt: Math.round(fireAt),
+        title,
+        body,
+        subscription: json,
+      });
+    });
+  }
+  function updateCurrentPush() {
+    if (!alarmEnabled) {
+      cancelPush();
+      return;
+    }
+    if (waiting && waitAnchorMs) {
+      schedulePush(waitAnchorMs, 'Time to start', currentTask().text);
+      return;
+    }
+    if (startedAt) {
+      const fireAt = startedAt + goalSec * 1000;
+      if (fireAt > Date.now() + 500) schedulePush(fireAt, "Time's up", `${currentTask().text} — expected time reached`);
+      else cancelPush();
+      return;
+    }
+    cancelPush();
+  }
+
   let audioCtx = null;
   function ensureAudio() {
     try {
@@ -1830,10 +1938,9 @@
     flashTimeout = setTimeout(() => els.screenFlash.classList.remove('fire'), 1400);
   }
   function requestNotificationPermission() {
-    if (!('Notification' in window)) return;
-    if (Notification.permission === 'default') {
-      try { Notification.requestPermission().catch(() => {}); } catch {}
-    }
+    if (!('Notification' in window)) return Promise.resolve('unsupported');
+    if (Notification.permission !== 'default') return Promise.resolve(Notification.permission);
+    try { return Notification.requestPermission().catch(() => 'denied'); } catch { return Promise.resolve('denied'); }
   }
   function showNativeNotification(title, body) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1891,9 +1998,13 @@
     alarmEnabled = !alarmEnabled;
     if (alarmEnabled) {
       ensureAudio();
-      requestNotificationPermission();
       ringTomato();
       flashAlarmGoal();
+      requestNotificationPermission().then(() => {
+        if (alarmEnabled) updateCurrentPush();
+      });
+    } else {
+      cancelPush();
     }
     try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
     updateAlarmButton();
@@ -1935,6 +2046,7 @@
     state.waitUntil = anchor;
     state.alarmFired = false;
     save();
+    updateCurrentPush();
     goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
     els.timerGoal.textContent = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.classList.remove('flash');

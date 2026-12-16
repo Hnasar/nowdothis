@@ -1,0 +1,13 @@
+{
+  "name": "nowdothis-push",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-16",
+  "durable_objects": {
+    "bindings": [
+      { "name": "ALARMS", "class_name": "AlarmScheduler" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AlarmScheduler"] }
+  ]
+}

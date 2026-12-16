@@ -1,4 +1,4 @@
-const CACHE = 'nowdothis-v6';
+const CACHE = 'nowdothis-v8';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -15,6 +15,25 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('push', (event) => {
+  let data = { title: 'now do this', body: "Time's up" };
+  try {
+    if (event.data) data = { ...data, ...event.data.json() };
+  } catch {}
+  event.waitUntil((async () => {
+    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (clientList.some((client) => client.visibilityState === 'visible')) return;
+    await self.registration.showNotification(data.title || 'now do this', {
+      body: data.body || '',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: 'nowdothis-alarm',
+      renotify: true,
+      data: { url: './' },
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
