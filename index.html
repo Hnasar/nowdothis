@@ -312,8 +312,7 @@
   .popover-row input:focus { border-color: var(--fg); }
   .popover-row button { padding: 0.35rem 0.8rem; font-size: 0.8rem; }
   .popover .hint { margin-top: 0.5rem; display: block; }
-  body.focus-mode .corner { right: auto; left: 0; }
-  body.focus-mode #share { display: none; }
+  body.focus-mode .corner { left: auto; right: clamp(0.75rem, 3vw, 1.25rem); }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
   .cheat summary { cursor: pointer; width: fit-content; }
@@ -384,6 +383,7 @@
   </div>
   <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
   <button id="share" type="button" aria-haspopup="dialog">share</button>
+  <button id="edit-corner" type="button">edit</button>
 </div>
 
 <script>
@@ -397,7 +397,7 @@
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
-    shareUrl: $('share-url'), shareCopy: $('share-copy'),
+    shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
   };
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
@@ -951,6 +951,14 @@
     });
   });
   els.edit.addEventListener('click', renderList);
+  els.editCorner.addEventListener('click', () => {
+    if (els.focus.classList.contains('active')) {
+      clearTimeout(shuffleId);
+      shuffleId = 0;
+      stopTimer();
+    }
+    renderList();
+  });
   els.again.addEventListener('click', () => {
     state = { tasks: [], index: 0 };
     save();
