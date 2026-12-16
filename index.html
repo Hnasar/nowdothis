@@ -1292,6 +1292,7 @@
   let waitInterval = 0, waiting = false, waitAnchorMs = 0, alarmFired = false;
   function pad(n) { return String(n).padStart(2, '0'); }
   const shortTimeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
+  const shortTimeFmtSec = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
   function runElapsedSeconds(now) {
     return startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
   }
@@ -1299,18 +1300,28 @@
     return (task.accumulatedSeconds || 0) + runElapsedSeconds(now);
   }
   function totalTaskMinutes() {
-    const mins = state.tasks.reduce((sum, t) => {
+    return state.tasks.reduce((sum, t) => {
       if (t && t.done && typeof t.actualSeconds === 'number') return sum + t.actualSeconds / 60;
       return sum + ((t && t.minutes) || defaultMinutes);
     }, 0);
-    return Math.round(mins);
   }
   function formatTotalMinutes(mins) {
-    if (mins >= 60) {
-      const h = Math.floor(mins / 60), m = mins % 60;
+    const totalSec = Math.round(mins * 60);
+    if (totalSec < 60) return `${totalSec}s`;
+    const totalMin = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    if (totalMin >= 60) {
+      const h = Math.floor(totalMin / 60), m = totalMin % 60;
+      if (sec) return `${h}h ${m}m ${sec}s`;
       return m ? `${h}h ${m}m` : `${h}h`;
     }
-    return `${mins}m`;
+    return sec ? `${totalMin}m ${sec}s` : `${totalMin}m`;
+  }
+  function formatDurationClock(mins) {
+    const total = Math.max(0, Math.round(mins * 60));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    if (s) return `${pad(h)}:${pad(m)}:${pad(s)}`;
+    return `${pad(h)}:${pad(m)}`;
   }
   function renderTimer() {
     const now = Date.now();
@@ -1361,7 +1372,7 @@
   }
   function startTimer(task, animate = true) {
     alarmFired = false;
-    goalSec = Math.round((task.minutes || defaultMinutes) * 60);
+    goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.textContent = goalText;
     if (animate) {
@@ -1408,10 +1419,11 @@
   document.addEventListener('keydown', wake, { passive: true });
 
   function parseDuration(text) {
-    const m = text.match(/(?:\s[-–—]\s|\s*\(\s*|\s+)(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\s*\)?$/i);
+    const m = text.match(/(?:\s[-–—]\s|\s*\(\s*|\s+)((?:\d+(?:\.\d+)?|\.\d+))\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*\)?$/i);
     if (!m) return null;
     const n = parseFloat(m[1]);
-    const minutes = /^h/i.test(m[2]) ? n * 60 : n;
+    const unit = m[2].toLowerCase();
+    const minutes = unit.startsWith('h') ? n * 60 : unit.startsWith('s') ? n / 60 : n;
     if (!(minutes > 0)) return null;
     return { minutes: Math.min(minutes, 24 * 60), rest: text.slice(0, m.index).trim() };
   }
@@ -1541,17 +1553,19 @@
     });
   }
 
-  function timeParts(ms) {
+  function timeParts(ms, withSeconds = false) {
     const d = new Date(ms);
-    const parts = shortTimeFmt.formatToParts(d);
+    const parts = (withSeconds ? shortTimeFmtSec : shortTimeFmt).formatToParts(d);
     const hour = parts.filter((p) => p.type === 'hour').map((p) => p.value).join('');
     const minute = parts.filter((p) => p.type === 'minute').map((p) => p.value).join('');
+    const second = parts.filter((p) => p.type === 'second').map((p) => p.value).join('');
     const period = parts.filter((p) => p.type === 'dayPeriod').map((p) => p.value).join('');
-    return { time: `${hour}:${minute}`, period };
+    return { time: withSeconds ? `${hour}:${minute}:${second}` : `${hour}:${minute}`, period };
   }
 
   function formatInterval(startMs, endMs) {
-    const a = timeParts(startMs), b = timeParts(endMs);
+    const hasSeconds = Math.floor(startMs / 1000) % 60 !== 0 || Math.floor(endMs / 1000) % 60 !== 0;
+    const a = timeParts(startMs, hasSeconds), b = timeParts(endMs, hasSeconds);
     const sameDay = new Date(startMs).toDateString() === new Date(endMs).toDateString();
     if (sameDay) return `${a.time} - ${b.time}${b.period ? ' ' + b.period : ''}`;
     const ap = a.period ? ' ' + a.period : '';
@@ -1655,19 +1669,25 @@
     return t;
   }
 
+  function formatDurationToken(minutes) {
+    const clean = (n) => String(parseFloat(n.toFixed(2)));
+    if (minutes >= 60) return `${clean(minutes / 60)}h`;
+    if (minutes >= 1) return `${clean(minutes)}m`;
+    return `${clean(minutes * 60)}s`;
+  }
   function taskLine(t) {
     if (typeof t === 'string') return t;
     const prefix = t.start != null ? `${fmtTimeToken(t.start)}: ` : '';
     if (t.done) {
-      const mins = t.actualSeconds != null ? Math.max(1, Math.round(t.actualSeconds / 60)) : t.minutes;
-      return mins ? `[x] ${prefix}${t.text} - ${mins} min` : `[x] ${prefix}${t.text}`;
+      if (t.actualSeconds != null) {
+        if (t.actualSeconds < 60) return `[x] ${prefix}${t.text} - ${Math.max(1, Math.round(t.actualSeconds))}s`;
+        const mins = Math.max(1, Math.round(t.actualSeconds / 60));
+        return `[x] ${prefix}${t.text} - ${mins} min`;
+      }
+      return t.minutes ? `[x] ${prefix}${t.text} - ${formatDurationToken(t.minutes)}` : `[x] ${prefix}${t.text}`;
     }
     if (!t.minutes) return `${prefix}${t.text}`;
-    const m = t.minutes;
-    const dur = m >= 60
-      ? `${Number.isInteger(m / 60) ? m / 60 : (m / 60).toFixed(2).replace(/0+$/, '')}h`
-      : `${m}m`;
-    return `${prefix}${t.text} - ${dur}`;
+    return `${prefix}${t.text} - ${formatDurationToken(t.minutes)}`;
   }
 
   function renderList() {
@@ -1683,9 +1703,9 @@
     if (!tasks.length) { els.count.textContent = ''; return; }
     const open = tasks.filter((t) => !t.done);
     if (!open.length) { els.count.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} / all done`; return; }
-    const mins = Math.round(open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0));
+    const mins = open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
     const end = new Date(projectEnd(tasks, Date.now(), 0));
-    const durationLabel = `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
+    const durationLabel = formatDurationClock(mins);
     els.count.textContent = `${open.length} ${open.length === 1 ? 'task' : 'tasks'} / ${durationLabel} / until ${shortTimeFmt.format(end)}`;
   }
   setInterval(() => {
@@ -1840,7 +1860,7 @@
     stopWaiting();
     waiting = true;
     waitAnchorMs = anchor;
-    goalSec = Math.round((task.minutes || defaultMinutes) * 60);
+    goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
     els.timerGoal.textContent = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.classList.remove('flash');
     els.timerOf.classList.remove('flash');
