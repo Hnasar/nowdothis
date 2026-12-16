@@ -163,28 +163,14 @@
 
   .meta {
     position: fixed;
-    bottom: max(1rem, env(safe-area-inset-bottom));
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: space-between;
-    padding: 0 clamp(1rem, 4vw, 2rem);
+    bottom: max(0.85rem, env(safe-area-inset-bottom));
+    left: clamp(0.75rem, 3vw, 1.25rem);
     font-size: 0.8rem;
     letter-spacing: 0.12em;
     color: var(--muted);
     pointer-events: none;
+    z-index: 20;
   }
-  .meta button {
-    pointer-events: auto;
-    border: 0;
-    padding: 0.25rem 0.5rem;
-    font-size: inherit;
-    letter-spacing: inherit;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .meta button:hover { background: transparent; color: var(--fg); }
-  .meta-right { display: flex; gap: 0.75rem; }
 
   /* ---- Thin timer ---- */
   .timer {
@@ -257,12 +243,16 @@
     z-index: 20;
   }
   .corner > button {
+    width: auto;
     border: 0;
-    padding: 0.35rem 0.5rem;
+    border-radius: 0;
+    padding: 0.35rem 0.4rem;
     color: var(--muted);
+    background: transparent;
     font-size: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
+    white-space: nowrap;
   }
   .corner > button:hover { background: transparent; color: var(--fg); }
   .popover {
@@ -364,12 +354,9 @@
   </section>
 </main>
 
-<footer class="meta" id="meta" hidden>
+<div class="meta" id="meta" hidden>
   <span id="progress"></span>
-  <span class="meta-right">
-    <button id="edit" type="button">edit</button>
-  </span>
-</footer>
+</div>
 
 <div class="corner" id="corner">
   <div class="popover" id="share-pop" role="dialog" aria-label="Share this list" hidden>
@@ -392,7 +379,7 @@
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
-    again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
+    again: $('again'), meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'),
@@ -950,7 +937,6 @@
       }
     });
   });
-  els.edit.addEventListener('click', renderList);
   els.editCorner.addEventListener('click', () => {
     if (els.focus.classList.contains('active')) {
       clearTimeout(shuffleId);
@@ -990,7 +976,7 @@
         renderFocus();
       }
     } else if (e.key === 'Escape') {
-      els.edit.click();
+      els.editCorner.click();
     }
   });
 
