@@ -15,14 +15,22 @@
     --line: #262626;
     color-scheme: dark;
   }
+  /* no-JS fallback: follow the OS until the theme button sets an explicit choice */
   @media (prefers-color-scheme: light) {
-    :root {
+    :root:not([data-theme]) {
       --bg: #fafafa;
       --fg: #0a0a0a;
       --muted: #6b6b6b;
       --line: #e2e2e2;
       color-scheme: light;
     }
+  }
+  :root[data-theme="light"] {
+    --bg: #fafafa;
+    --fg: #0a0a0a;
+    --muted: #6b6b6b;
+    --line: #e2e2e2;
+    color-scheme: light;
   }
   *, *::before, *::after { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -150,15 +158,66 @@
     color: var(--muted);
   }
   .meta button:hover { background: transparent; color: var(--fg); }
+  .meta-right { display: flex; gap: 0.75rem; }
+
+  /* ---- Thin timer ---- */
+  .timer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: max(0.5rem, env(safe-area-inset-top)) clamp(0.75rem, 3vw, 1.25rem) 0;
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .timer button {
+    pointer-events: auto;
+    border: 0;
+    padding: 0.15rem 0.4rem;
+    font-size: inherit;
+    letter-spacing: inherit;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .timer button:hover { background: transparent; color: var(--fg); }
+  .timer-track {
+    flex: 1;
+    height: 2px;
+    background: var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .timer-fill {
+    height: 100%;
+    width: 100%;
+    background: var(--fg);
+    transform-origin: left center;
+    transform: scaleX(1);
+  }
+  .timer-fill.over { background: var(--muted); }
+  body.idle { cursor: none; }
 
   .all-done h1 { font-size: clamp(2.25rem, 9vw, 6.5rem); margin: 0 0 2rem; letter-spacing: -0.03em; }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
   }
+  body.idle .timer { opacity: 0.35; }
 </style>
 </head>
 <body>
+<div class="timer" id="timer" role="timer" hidden>
+  <button id="timer-reset" type="button" title="Restart timer" aria-label="Restart timer">
+    <span id="timer-label">00:00</span>
+  </button>
+  <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
+</div>
+
 <main>
   <section id="list" aria-label="Task list">
     <p class="label">Now do this</p>
@@ -183,7 +242,10 @@
 
 <footer class="meta" id="meta" hidden>
   <span id="progress"></span>
-  <button id="edit" type="button">edit</button>
+  <span class="meta-right">
+    <button id="theme" type="button" aria-label="Toggle light or dark mode">theme</button>
+    <button id="edit" type="button">edit</button>
+  </span>
 </footer>
 
 <script>
@@ -193,10 +255,62 @@
     list: $('list'), focus: $('focus'), finished: $('finished'),
     input: $('input'), ready: $('ready'), task: $('task'), done: $('done'),
     again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
-    count: $('count'),
+    count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
+    timerFill: $('timer-fill'), timerReset: $('timer-reset'),
   };
   const KEY = 'nowdothis.v1';
+  const THEME_KEY = 'nowdothis.theme';
+  const GOAL = 25 * 60;
   let state = { tasks: [], index: 0 };
+
+  // ---- theme ----
+  function applyTheme(theme) {
+    if (theme) document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
+    els.theme.textContent = theme === 'light' ? 'dark' : 'light';
+  }
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem(THEME_KEY); } catch {}
+  applyTheme(savedTheme);
+  els.theme.addEventListener('click', () => {
+    const current = document.documentElement.dataset.theme ||
+      (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    const next = current === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+  });
+
+  // ---- timer ----
+  let startedAt = 0, timerId = 0, idleId = 0;
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function renderTimer() {
+    const elapsed = startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0;
+    els.timerLabel.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
+    els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / GOAL)})`;
+    els.timerFill.classList.toggle('over', elapsed > GOAL);
+  }
+  function startTimer() {
+    startedAt = Date.now();
+    renderTimer();
+    clearInterval(timerId);
+    timerId = setInterval(renderTimer, 1000);
+  }
+  function stopTimer() {
+    clearInterval(timerId);
+    timerId = 0;
+    startedAt = 0;
+    els.timer.hidden = true;
+    document.body.classList.remove('idle');
+  }
+  function wake() {
+    document.body.classList.remove('idle');
+    clearTimeout(idleId);
+    idleId = setTimeout(() => document.body.classList.add('idle'), 4000);
+  }
+  els.timerReset.addEventListener('click', startTimer);
+  document.addEventListener('pointermove', wake, { passive: true });
+  document.addEventListener('pointerdown', wake, { passive: true });
+  document.addEventListener('keydown', wake, { passive: true });
 
   function parse(text) {
     return text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -219,6 +333,13 @@
       if (key === 'focus') el.classList.toggle('focus', key === name);
     }
     els.meta.hidden = name !== 'focus';
+    if (name !== 'focus') {
+      stopTimer();
+    } else if (!timerId) {
+      els.timer.hidden = false;
+      startTimer();
+      wake();
+    }
   }
 
   function renderList() {
