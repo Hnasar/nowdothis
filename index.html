@@ -41,6 +41,8 @@
     font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    user-select: none;
+    -webkit-user-select: none;
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
@@ -89,6 +91,7 @@
     outline: none;
     transition: border-color 120ms ease;
   }
+  textarea { user-select: text; -webkit-user-select: text; }
   textarea::placeholder { color: var(--muted); }
   textarea:focus { border-color: var(--fg); }
 
@@ -152,6 +155,10 @@
   @keyframes strike { to { transform: scaleX(1); } }
   #focus.celebrating #done { animation: press 220ms ease; }
   @keyframes press { 50% { transform: scale(0.94); } }
+  /* rapid clicks: the next task appears right away, no strike */
+  #focus.quick #task { animation: quick-in 140ms ease; }
+  #focus.quick #done { animation: press 140ms ease; }
+  @keyframes quick-in { from { opacity: 0; transform: translateY(0.12em); } }
   .done-btn { font-size: clamp(1rem, 2vw, 1.25rem); padding: 0.85rem 2.4rem; }
 
   .meta {
@@ -248,6 +255,20 @@
     text-underline-offset: 0.2em;
   }
   .share-row button:hover { background: transparent; color: var(--fg); }
+  .qr-wrap {
+    margin-top: 1rem;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+  #qr {
+    width: 180px;
+    height: 180px;
+    background: #fff;
+    border-radius: 0.4rem;
+    padding: 0.5rem;
+    image-rendering: pixelated;
+  }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
   .cheat summary { cursor: pointer; width: fit-content; }
@@ -289,6 +310,9 @@
       <button id="share" type="button">share link</button>
       <span class="hint" id="share-msg" role="status"></span>
     </div>
+    <div class="qr-wrap" id="qr-wrap" hidden>
+      <canvas id="qr" width="220" height="220" aria-label="QR code for the share link"></canvas>
+    </div>
   </section>
 
   <section id="focus" class="focus" aria-live="polite">
@@ -319,7 +343,7 @@
     again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
-    share: $('share'), shareMsg: $('share-msg'),
+    share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), qrWrap: $('qr-wrap'),
   };
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
@@ -353,6 +377,224 @@
   function shareUrlFor(payload) {
     return `${location.origin}${location.pathname}#l=${payload}`;
   }
+
+  // --- QR code encoder (byte mode, ECC level L, versions 1–10) ---
+  const QR = (() => {
+    const ECC = [
+      null,
+      { ec: 7, blocks: [[1, 19]] },
+      { ec: 10, blocks: [[1, 34]] },
+      { ec: 15, blocks: [[1, 55]] },
+      { ec: 20, blocks: [[1, 80]] },
+      { ec: 26, blocks: [[1, 108]] },
+      { ec: 18, blocks: [[2, 68]] },
+      { ec: 20, blocks: [[2, 78]] },
+      { ec: 24, blocks: [[2, 97]] },
+      { ec: 30, blocks: [[2, 116]] },
+      { ec: 18, blocks: [[2, 68], [2, 69]] },
+    ];
+
+    const gfMul = (x, y) => {
+      let z = 0;
+      for (let i = 7; i >= 0; i--) {
+        z = (z << 1) ^ ((z >>> 7) * 0x11d);
+        z ^= ((y >>> i) & 1) * x;
+      }
+      return z;
+    };
+
+    function rsDivisor(deg) {
+      const d = new Array(deg).fill(0);
+      d[deg - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < deg; i++) {
+        for (let j = 0; j < deg; j++) {
+          d[j] = gfMul(d[j], root);
+          if (j + 1 < deg) d[j] ^= d[j + 1];
+        }
+        root = gfMul(root, 2);
+      }
+      return d;
+    }
+
+    function rsRemainder(data, divisor) {
+      const r = new Array(divisor.length).fill(0);
+      for (const b of data) {
+        const factor = b ^ r.shift();
+        r.push(0);
+        divisor.forEach((d, i) => { r[i] ^= gfMul(d, factor); });
+      }
+      return r;
+    }
+
+    function dataCodewords(ver) {
+      return ECC[ver].blocks.reduce((n, [count, size]) => n + count * size, 0);
+    }
+
+    function alignmentPositions(ver) {
+      if (ver === 1) return [];
+      const count = Math.floor(ver / 7) + 2;
+      const step = ver === 32 ? 26 : Math.ceil((ver * 4 + 4) / (count * 2 - 2)) * 2;
+      const pos = [6];
+      for (let p = ver * 4 + 17 - 7; pos.length < count; p -= step) pos.splice(1, 0, p);
+      return pos;
+    }
+
+    function formatBits(ecBits, mask) {
+      const data = (ecBits << 3) | mask;
+      let rem = data;
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      return ((data << 10) | (rem & 0x3ff)) ^ 0x5412;
+    }
+
+    function build(text) {
+      const bytes = new TextEncoder().encode(text);
+      let ver = 1;
+      while (ver < ECC.length && dataCodewords(ver) * 8 < 4 + (ver < 10 ? 8 : 16) + bytes.length * 8) ver++;
+      if (ver >= ECC.length) return null;
+
+      const { ec, blocks } = ECC[ver];
+      const size = ver * 4 + 17;
+      const capacity = dataCodewords(ver) * 8;
+
+      // bit stream -> data codewords
+      const bits = [];
+      const append = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      append(4, 4);
+      append(bytes.length, ver < 10 ? 8 : 16);
+      bytes.forEach((b) => append(b, 8));
+      append(0, Math.min(4, capacity - bits.length));
+      while (bits.length % 8) bits.push(0);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) {
+        data.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+      }
+      for (let pad = 0xec; data.length < capacity / 8; pad ^= 0xec ^ 0x11) data.push(pad);
+
+      // interleave data blocks with Reed-Solomon ECC
+      const dataBlocks = [], eccBlocks = [];
+      let offset = 0;
+      for (const [count, blockSize] of blocks) {
+        for (let b = 0; b < count; b++) {
+          const block = data.slice(offset, offset + blockSize);
+          offset += blockSize;
+          dataBlocks.push(block);
+          eccBlocks.push(rsRemainder(block, rsDivisor(ec)));
+        }
+      }
+      const codewords = [];
+      for (let i = 0; i < dataBlocks[0].length; i++) dataBlocks.forEach((d) => codewords.push(d[i]));
+      for (let i = 0; i < ec; i++) eccBlocks.forEach((e) => codewords.push(e[i]));
+
+      // function patterns
+      const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+      const isFn = Array.from({ length: size }, () => new Array(size).fill(false));
+      const setFn = (x, y, dark) => { mod[y][x] = dark; isFn[y][x] = true; };
+      const finder = (cx, cy) => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || x >= size || y < 0 || y >= size) continue;
+          const dist = Math.max(Math.abs(dx), Math.abs(dy));
+          setFn(x, y, dist !== 2 && dist !== 4);
+        }
+      };
+      finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+
+      const align = alignmentPositions(ver);
+      for (const ax of align) for (const ay of align) {
+        if ((ax === 6 && ay === 6) || (ax === 6 && ay === size - 7) || (ax === size - 7 && ay === 6)) continue;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          setFn(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }
+
+      for (let i = 0; i < size; i++) {
+        if (!isFn[6][i]) setFn(i, 6, i % 2 === 0);
+        if (!isFn[i][6]) setFn(6, i, i % 2 === 0);
+      }
+
+      // reserve format areas
+      for (let i = 0; i <= 8; i++) {
+        if (i !== 6) { if (!isFn[8][i]) isFn[8][i] = true; if (!isFn[i][8]) isFn[i][8] = true; }
+      }
+      for (let i = 0; i < 8; i++) {
+        isFn[8][size - 1 - i] = true;
+        isFn[size - 1 - i][8] = true;
+      }
+      isFn[size - 8][8] = true;
+      mod[size - 8][8] = true;
+
+      // version information (v7+)
+      if (ver >= 7) {
+        let rem = ver;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+        const versionBits = (ver << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const dark = ((versionBits >>> i) & 1) !== 0;
+          setFn(size - 11 + (i % 3), Math.floor(i / 3), dark);
+          setFn(Math.floor(i / 3), size - 11 + (i % 3), dark);
+        }
+      }
+
+      // place data bits with mask 0 ((x + y) % 2 === 0)
+      const mask = 0;
+      const maskFn = (x, y) => (x + y) % 2 === 0;
+      const totalBits = codewords.length * 8;
+      let bitIdx = 0, upward = true;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < size; vert++) {
+          const y = upward ? size - 1 - vert : vert;
+          for (let j = 0; j < 2; j++) {
+            const x = right - j;
+            if (isFn[y][x]) continue;
+            let dark = false;
+            if (bitIdx < totalBits) dark = ((codewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) !== 0;
+            bitIdx++;
+            if (maskFn(x, y)) dark = !dark;
+            mod[y][x] = dark;
+          }
+        }
+        upward = !upward;
+      }
+
+      // format information: ECC L = 01
+      const fbits = formatBits(0b01, mask);
+      const first = [0, 1, 2, 3, 4, 5, 7, 8];
+      for (let i = 0; i < 8; i++) {
+        // bit 14 is top-left of the column/left of the row; bit 0 is the dark module
+        mod[first[i]][8] = ((fbits >>> (14 - i)) & 1) !== 0;      // top-left column 8
+        mod[8][first[i]] = ((fbits >>> (7 - i)) & 1) !== 0;       // top-left row 8
+      }
+      for (let i = 0; i < 8; i++) {
+        mod[8][size - 1 - i] = ((fbits >>> i) & 1) !== 0;         // top-right row 8
+      }
+      for (let i = 0; i < 7; i++) {
+        mod[size - 7 + i][8] = ((fbits >>> (14 - i)) & 1) !== 0;  // bottom-left column 8
+      }
+      mod[size - 8][8] = true;                                    // dark module
+
+      return { size, modules: mod };
+    }
+
+    return { build };
+  })();
+
+  function renderQr(text, canvas) {
+    const qr = QR.build(text);
+    if (!qr) return false;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#111111';
+    const quiet = 4;
+    const scale = canvas.width / (qr.size + quiet * 2);
+    for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) {
+      if (qr.modules[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, Math.ceil(scale), Math.ceil(scale));
+    }
+    return true;
+  }
+
   els.share.addEventListener('click', async () => {
     const tasks = parse(els.input.value);
     if (!tasks.length) {
@@ -364,7 +606,9 @@
       history.replaceState(null, '', url);
       let copied = false;
       try { await navigator.clipboard.writeText(url); copied = true; } catch {}
-      els.shareMsg.textContent = copied ? 'link copied' : 'link is in the address bar';
+      const ok = renderQr(url, els.qr);
+      els.qrWrap.hidden = !ok;
+      els.shareMsg.textContent = copied ? (ok ? 'link copied' : 'link copied — too long for a QR code') : 'link is in the address bar';
       setTimeout(() => { els.shareMsg.textContent = ''; }, 4000);
     } catch {
       els.shareMsg.textContent = 'could not create link';
@@ -500,7 +744,7 @@
     clearTimeout(shuffleId);
     const task = currentTask().text;
     els.focus.classList.remove('celebrating');
-    // force a reflow so re-adding the class restarts the strike animation on the new task
+    els.focus.classList.remove('quick');
     void els.focus.offsetWidth;
     els.taskText.textContent = task;
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
@@ -521,49 +765,53 @@
     save();
     renderFocus();
   });
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const STRIKE_MS = 360;
   let shuffleId = 0;
-  let finishingId = 0;
+  let lastDoneAt = 0;
 
-  function celebrateThen(fn) {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    clearTimeout(shuffleId);
+  function strikeThen(fn) {
+    els.focus.classList.remove('quick');
     els.focus.classList.remove('celebrating');
     void els.focus.offsetWidth;
     els.focus.classList.add('celebrating');
-    els.done.blur();
+    clearTimeout(shuffleId);
     shuffleId = setTimeout(() => {
       els.focus.classList.remove('celebrating');
       fn();
-    }, reduced ? 80 : 360);
+    }, reducedMotion() ? 80 : STRIKE_MS);
+  }
+
+  function advanceQuick() {
+    els.focus.classList.remove('celebrating');
+    if (state.index >= state.tasks.length) {
+      clearTimeout(shuffleId);
+      stopTimer();
+      show('finished');
+      return;
+    }
+    renderFocus();
+    els.focus.classList.add('quick');
   }
 
   els.done.addEventListener('click', () => {
-    if (state.index + 1 > state.tasks.length) return;
-    if (state.index + 1 === state.tasks.length) {
-      // last task: let the strike finish, then show the finished screen
-      if (finishingId) return;
-      const lastIndex = state.index;
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      els.focus.classList.remove('celebrating');
-      void els.focus.offsetWidth;
-      els.focus.classList.add('celebrating');
-      els.done.blur();
-      clearTimeout(shuffleId);
-      finishingId = setTimeout(() => {
-        finishingId = 0;
-        els.focus.classList.remove('celebrating');
-        stopTimer();
-        show('finished');
-      }, reduced ? 80 : 360);
-      state.index = lastIndex + 1;
-      save();
-      return;
-    }
+    if (!els.focus.classList.contains('active')) return;
+    if (state.index >= state.tasks.length) return;
+    const now = performance.now();
+    const rapid = now - lastDoneAt < STRIKE_MS || shuffleId !== 0;
+    lastDoneAt = now;
     state.index++;
     save();
-    clearTimeout(finishingId);
-    finishingId = 0;
-    celebrateThen(() => {
+    els.done.blur();
+    if (rapid) {
+      // clicking again before the strike finishes: jump straight to the next task
+      clearTimeout(shuffleId);
+      shuffleId = 0;
+      advanceQuick();
+      return;
+    }
+    strikeThen(() => {
+      shuffleId = 0;
       if (state.index >= state.tasks.length) {
         stopTimer();
         show('finished');
@@ -595,8 +843,8 @@
     } else if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       clearTimeout(shuffleId);
-      clearTimeout(finishingId);
-      finishingId = 0;
+      shuffleId = 0;
+      lastDoneAt = 0;
       if (state.index > 0) {
         state.index--;
         save();
