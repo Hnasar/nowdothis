@@ -803,7 +803,21 @@
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (raw && Array.isArray(raw.tasks)) state = { tasks: raw.tasks, index: Math.max(0, raw.index | 0) };
+      if (!raw || !Array.isArray(raw.tasks)) return;
+      const tasks = raw.tasks
+        .map((t) => {
+          if (typeof t === 'string') {
+            const parsed = parseLine(t);
+            return parsed;
+          }
+          if (t && typeof t === 'object' && typeof t.text === 'string') {
+            const parsed = parseLine(t.text);
+            return { text: parsed.text, minutes: t.minutes || parsed.minutes };
+          }
+          return null;
+        })
+        .filter((t) => t && t.text);
+      state = { tasks, index: Math.min(Math.max(0, raw.index | 0), tasks.length) };
     } catch {}
   }
 
@@ -830,7 +844,13 @@
   }
 
   function taskLine(t) {
-    return t;
+    if (typeof t === 'string') return t;
+    if (!t.minutes) return t.text;
+    const m = t.minutes;
+    const dur = m >= 60
+      ? `${Number.isInteger(m / 60) ? m / 60 : (m / 60).toFixed(2).replace(/0+$/, '')}h`
+      : `${m}m`;
+    return `${t.text} - ${dur}`;
   }
 
   function renderList() {
