@@ -1204,9 +1204,19 @@
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !els.sharePop.hidden) {
+    if (e.key !== 'Escape') return;
+    if (!els.sharePop.hidden) {
+      e.preventDefault();
       e.stopPropagation();
       closeSharePopover();
+    } else if (els.list.classList.contains('active')) {
+      e.preventDefault();
+      e.stopPropagation();
+      els.ready.click();
+    } else if (els.focus.classList.contains('active')) {
+      e.preventDefault();
+      e.stopPropagation();
+      els.editCorner.click();
     }
   }, true);
 
@@ -1949,16 +1959,7 @@
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && els.list.classList.contains('active')) {
         e.preventDefault();
         els.ready.click();
-      } else if (e.key === 'Escape' && els.list.classList.contains('active')) {
-        e.preventDefault();
-        els.ready.click();
       }
-      return;
-    }
-    if (!els.list.classList.contains('active') && !els.focus.classList.contains('active')) return;
-    if (els.list.classList.contains('active') && e.key === 'Escape') {
-      e.preventDefault();
-      els.ready.click();
       return;
     }
     if (!els.focus.classList.contains('active')) return;
@@ -1972,8 +1973,6 @@
     ) {
       e.preventDefault();
       undoTask();
-    } else if (e.key === 'Escape') {
-      els.editCorner.click();
     }
   });
 
