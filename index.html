@@ -634,9 +634,39 @@
     outline: none;
   }
   .tool .default-row input:focus { border-color: var(--fg); }
-  .tool .check-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; cursor: pointer; }
-  .tool .check-row input { width: 1rem; height: 1rem; accent-color: var(--fg); margin: 0; }
-  .tool .tool-note { margin: 0.65rem 0 0; font-size: 0.75rem; line-height: 1.5; }
+  .tool .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.85rem;
+    cursor: pointer;
+  }
+  .tool .switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+  .tool .switch {
+    position: relative;
+    flex: none;
+    width: 2rem;
+    height: 1.15rem;
+    border: 1px solid var(--muted);
+    border-radius: 999px;
+    transition: border-color 140ms ease;
+  }
+  .tool .switch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0.14rem;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    background: var(--muted);
+    transform: translateY(-50%);
+    transition: transform 140ms ease, background 140ms ease;
+  }
+  .tool .switch-row input:checked + .switch { border-color: var(--fg); }
+  .tool .switch-row input:checked + .switch::after { transform: translate(0.82rem, -50%); background: var(--fg); }
+  .tool .switch-row input:focus-visible + .switch { outline: 2px solid var(--fg); outline-offset: 2px; }
   .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
@@ -717,8 +747,7 @@
         </summary>
         <div class="tool-panel">
           <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
-          <label class="check-row"><input id="notify-task" type="checkbox"> include task name in notifications</label>
-          <p class="tool-note">Alarms can chime, vibrate, flash the screen, and send notifications. Push notifications are delivered via Cloudflare; task names stay hidden unless enabled.</p>
+          <label class="switch-row"><span>hide task in notification</span><input id="notify-hide" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
         </div>
       </details>
       <details class="tool">
@@ -822,7 +851,7 @@
     shareUrl: $('share-url'), shareCopy: $('share-copy'),
     editFocus: $('edit-focus'), waitEdit: $('wait-edit'),
     corner: $('corner'), cornerActions: $('corner-actions'), cornerToggle: $('corner-toggle'),
-    defaultMin: $('default-min'), notifyTask: $('notify-task'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
+    defaultMin: $('default-min'), notifyHide: $('notify-hide'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitCountdown: $('wait-countdown'), waitNext: $('wait-next'),
     waitNow: $('wait-now'), waitAlarm: $('wait-alarm'), screenFlash: $('screen-flash'),
@@ -868,9 +897,9 @@
     }
     els.defaultMin.value = defaultMinutes;
   });
-  els.notifyTask.checked = notifyTaskName;
-  els.notifyTask.addEventListener('change', () => {
-    notifyTaskName = els.notifyTask.checked;
+  els.notifyHide.checked = !notifyTaskName;
+  els.notifyHide.addEventListener('change', () => {
+    notifyTaskName = !els.notifyHide.checked;
     try { localStorage.setItem(NOTIFY_TASK_KEY, notifyTaskName ? '1' : '0'); } catch {}
     if (alarmEnabled) updateCurrentPush();
   });
