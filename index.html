@@ -295,18 +295,18 @@
   #timer-alarm[aria-pressed="true"] .tomato-body { fill: currentColor; fill-opacity: 0.95; stroke: currentColor; }
   #timer-alarm[aria-pressed="true"] .tomato-hands { stroke: var(--bg); stroke-width: 1.8; }
   #timer-alarm[aria-pressed="true"] .tomato-slash { display: none; }
-  #timer-alarm[aria-pressed="true"] svg { animation: tomato-shake 0.42s linear infinite; }
-  @keyframes tomato-shake {
+  #timer-alarm.ringing svg { animation: tomato-ring 0.6s ease; }
+  @keyframes tomato-ring {
     0%, 100% { transform: rotate(0deg); }
-    15% { transform: rotate(-9deg); }
-    30% { transform: rotate(9deg); }
-    45% { transform: rotate(-6deg); }
-    60% { transform: rotate(6deg); }
-    75% { transform: rotate(-3deg); }
-    90% { transform: rotate(3deg); }
+    15% { transform: rotate(-14deg); }
+    30% { transform: rotate(12deg); }
+    45% { transform: rotate(-9deg); }
+    60% { transform: rotate(7deg); }
+    75% { transform: rotate(-4deg); }
+    90% { transform: rotate(2deg); }
   }
   @media (prefers-reduced-motion: reduce) {
-    #timer-alarm[aria-pressed="true"] svg { animation: none; }
+    #timer-alarm.ringing svg { animation: none; }
   }
   #timer-reset { position: relative; z-index: 2; min-height: 28px; }
   .timer-mini { display: none; width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1669,9 +1669,20 @@
     els.timerAlarm.title = alarmEnabled ? 'Task alarm on' : 'Task alarm off';
     els.timerAlarm.setAttribute('aria-label', els.timerAlarm.title);
   }
+  let alarmRingTimeout = 0;
+  function ringTomato() {
+    els.timerAlarm.classList.remove('ringing');
+    void els.timerAlarm.offsetWidth;
+    els.timerAlarm.classList.add('ringing');
+    clearTimeout(alarmRingTimeout);
+    alarmRingTimeout = setTimeout(() => els.timerAlarm.classList.remove('ringing'), 650);
+  }
   function toggleAlarm() {
     alarmEnabled = !alarmEnabled;
-    if (alarmEnabled) ensureAudio();
+    if (alarmEnabled) {
+      ensureAudio();
+      ringTomato();
+    }
     try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
     updateAlarmButton();
   }
