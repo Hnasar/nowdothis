@@ -202,6 +202,7 @@
     align-items: center;
     justify-content: center;
     gap: 0.6rem;
+    overflow: hidden;
   }
   .wait-countdown {
     margin: 0;
@@ -229,7 +230,7 @@
     overflow-wrap: anywhere;
     width: fit-content;
     max-width: min(22ch, 100%);
-    transition: opacity 170ms ease, transform 190ms ease;
+    transition: opacity 280ms ease 100ms, transform 380ms cubic-bezier(.22,.8,.3,1) 50ms;
   }
   #task[data-size="medium"] { font-size: clamp(2rem, 6.5vw, 4.5rem); }
   #task[data-size="long"] { font-size: clamp(1.6rem, 5vw, 3.5rem); }
@@ -245,11 +246,16 @@
     transform-origin: left center;
     pointer-events: none;
   }
-  #focus.celebrating #task { opacity: 0; }
-  #focus.celebrating #task .strike { animation: strike 180ms cubic-bezier(.3,.9,.3,1) forwards; }
+  #focus.celebrating #task { opacity: 0; transform: translateY(-0.85em); }
+  #focus.celebrating #task .strike { animation: strike 320ms cubic-bezier(.25,.8,.3,1) forwards; }
   @keyframes strike { to { transform: scaleX(1); } }
-  #focus.celebrating #done { animation: press 140ms ease; }
+  #focus.celebrating #done { animation: press 160ms ease; }
   @keyframes press { 50% { transform: scale(0.94); } }
+  #focus.enter #task { animation: task-enter 300ms cubic-bezier(.22,.8,.3,1); }
+  @keyframes task-enter {
+    from { opacity: 0; transform: translateY(0.85em); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   /* rapid clicks: the next task appears right away, no strike */
   #focus.quick #task { animation: quick-in 140ms ease; }
   #focus.quick #done { animation: press 140ms ease; }
@@ -414,6 +420,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
+    #focus #task, #task .strike, #focus #done { animation: none !important; }
   }
   body.idle .timer { opacity: 0.35; }
 
@@ -2215,6 +2222,9 @@
     els.task.dataset.size = len > 80 ? 'long' : len > 40 ? 'medium' : 'short';
     show('focus');
     fitTaskFont();
+    els.focus.classList.remove('enter');
+    void els.focus.offsetWidth;
+    els.focus.classList.add('enter');
     startTimer(task, !restoreAt, restoreAt);
     if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.done.focus();
   }
@@ -2306,12 +2316,12 @@
     else renderFocus();
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const STRIKE_MS = 210;
+  const STRIKE_MS = 450;
   let shuffleId = 0;
   let lastDoneAt = 0;
 
   function strikeThen(fn) {
-    els.focus.classList.remove('quick');
+    els.focus.classList.remove('quick', 'enter');
     els.focus.classList.remove('celebrating');
     void els.focus.offsetWidth;
     els.focus.classList.add('celebrating');
