@@ -648,9 +648,10 @@
     flex: none;
     width: 2rem;
     height: 1.15rem;
-    border: 1px solid var(--muted);
+    border: 1px solid var(--line);
     border-radius: 999px;
-    transition: border-color 140ms ease;
+    background: transparent;
+    transition: border-color 140ms ease, background 140ms ease;
   }
   .tool .switch::after {
     content: "";
@@ -661,11 +662,19 @@
     height: 0.7rem;
     border-radius: 50%;
     background: var(--muted);
+    opacity: 0.55;
     transform: translateY(-50%);
-    transition: transform 140ms ease, background 140ms ease;
+    transition: transform 140ms ease, background 140ms ease, opacity 140ms ease;
   }
-  .tool .switch-row input:checked + .switch { border-color: var(--fg); }
-  .tool .switch-row input:checked + .switch::after { transform: translate(0.82rem, -50%); background: var(--fg); }
+  .tool .switch-row input:checked + .switch {
+    border-color: #e5533d;
+    background: #e5533d;
+  }
+  .tool .switch-row input:checked + .switch::after {
+    transform: translate(0.82rem, -50%);
+    background: var(--bg);
+    opacity: 1;
+  }
   .tool .switch-row input:focus-visible + .switch { outline: 2px solid var(--fg); outline-offset: 2px; }
   .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
