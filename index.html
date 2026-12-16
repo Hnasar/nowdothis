@@ -1665,7 +1665,7 @@
     show('focus');
     fitTaskFont();
     startTimer(task);
-    els.done.focus();
+    if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.done.focus();
   }
   function renderFocus() {
     if (state.index >= state.tasks.length) {
