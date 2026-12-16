@@ -1205,21 +1205,39 @@
   document.addEventListener('click', (e) => {
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
   });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
+  let escapeHandledDown = false;
+  function handleEscapeKey(e) {
     if (!els.sharePop.hidden) {
       e.preventDefault();
       e.stopPropagation();
       closeSharePopover();
-    } else if (els.list.classList.contains('active')) {
+      return true;
+    }
+    if (els.list.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
       els.ready.click();
-    } else if (els.focus.classList.contains('active')) {
+      return true;
+    }
+    if (els.focus.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
       els.editCorner.click();
+      return true;
     }
+    return false;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    escapeHandledDown = handleEscapeKey(e);
+  }, true);
+  document.addEventListener('keyup', (e) => {
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (escapeHandledDown) {
+      escapeHandledDown = false;
+      return;
+    }
+    handleEscapeKey(e);
   }, true);
 
   // ---- theme ----
