@@ -1753,14 +1753,20 @@
       tag: 'nowdothis-alarm',
       renotify: true,
     };
-    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+    const fallback = () => {
+      try { new Notification(title, options); } catch {}
+    };
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready
         .then((reg) => reg.showNotification(title, options))
-        .catch(() => {
-          try { new Notification(title, options); } catch {}
-        });
+        .catch(fallback);
+    } else if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      Promise.race([
+        navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, options)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 300)),
+      ]).catch(fallback);
     } else {
-      try { new Notification(title, options); } catch {}
+      fallback();
     }
   }
   function triggerAlarm(title, body) {
