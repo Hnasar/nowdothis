@@ -427,11 +427,13 @@
     #task { font-size: clamp(2.75rem, 14vw, 5rem); }
     #task[data-size="medium"] { font-size: clamp(2.25rem, 10.5vw, 4rem); }
     #task[data-size="long"] { font-size: clamp(1.9rem, 7.6vw, 3.5rem); }
+    .focus-actions { transform: translateY(clamp(2rem, 9vh, 5rem)); }
     .undo-toast { font-size: 0.85rem; padding: 0.5rem 1rem; }
   }
   @media (hover: none), (pointer: coarse) {
     body.idle .timer { opacity: 1; }
     body.idle { cursor: auto; }
+    .focus-actions { transform: translateY(clamp(2rem, 9vh, 5rem)); }
   }
   @media (hover: hover) and (pointer: fine) {
     button:hover { background: var(--fg); color: var(--bg); }
