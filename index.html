@@ -224,15 +224,15 @@
   .timer-of::before { content: " / "; }
   .timer-of:empty { display: none; }
   #timer-goal { display: inline-block; padding: 0 0.2em; margin: 0 -0.2em; border-radius: 0.25em; }
-  #timer-goal.flash { animation: goal-flash 900ms ease; }
-  .timer-of.flash { animation: of-flash 900ms ease; }
+  #timer-goal.flash { animation: goal-flash 2000ms ease; }
+  .timer-of.flash { animation: of-flash 2000ms ease; }
   @keyframes goal-flash {
     0%, 100% { background: transparent; color: inherit; }
-    25%, 45% { background: var(--fg); color: var(--bg); }
+    12%, 82% { background: var(--fg); color: var(--bg); }
   }
   @keyframes of-flash {
     0%, 100% { opacity: 0.6; }
-    25%, 45% { opacity: 1; }
+    12%, 82% { opacity: 1; }
   }
   .timer-track {
     flex: 1;
