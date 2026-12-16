@@ -376,6 +376,21 @@
     pointer-events: none;
     z-index: 0;
   }
+  .screen-flash {
+    position: fixed;
+    inset: 0;
+    background: #e5533d;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 40;
+  }
+  .screen-flash.fire { animation: screen-flash 1.3s ease; }
+  @keyframes screen-flash {
+    0%, 100% { opacity: 0; }
+    8%, 34% { opacity: 0.3; }
+    20%, 48% { opacity: 0.04; }
+    62% { opacity: 0; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
@@ -614,6 +629,7 @@
 </div>
 
 <canvas id="celebrate" aria-hidden="true"></canvas>
+<div class="screen-flash" id="screen-flash" aria-hidden="true"></div>
 
 <main>
   <section id="list" aria-label="Task list">
@@ -729,7 +745,7 @@
     defaultMin: $('default-min'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitCountdown: $('wait-countdown'), waitNext: $('wait-next'),
-    waitNow: $('wait-now'), waitAlarm: $('wait-alarm'),
+    waitNow: $('wait-now'), waitAlarm: $('wait-alarm'), screenFlash: $('screen-flash'),
     importUrl: $('import-url'), importBtn: $('import-btn'), importCamera: $('import-camera'),
     importMsg: $('import-msg'), scanWrap: $('scan-wrap'), scanVideo: $('scan-video'),
     scanCancel: $('scan-cancel'), scanMsg: $('scan-msg'),
@@ -1326,7 +1342,7 @@
     els.timerReset.title = `Reset ${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)} timer`;
     if (startedAt && finished && !alarmFired) {
       alarmFired = true;
-      if (alarmEnabled) playAlarm();
+      if (alarmEnabled) triggerAlarm("Time's up", `${task.text} — expected time reached`);
     }
     const resets = task.resets || 0;
     els.timerResets.hidden = resets === 0;
@@ -1680,32 +1696,77 @@
   function ensureAudio() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) return null;
       if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-    } catch {}
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    } catch {
+      return null;
+    }
+  }
+  function scheduleAlarmTones(ctx) {
+    const t0 = ctx.currentTime + 0.02;
+    [880, 1174.66, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t0 + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.22, t0 + i * 0.22 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.22 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0 + i * 0.22);
+      osc.stop(t0 + i * 0.22 + 0.36);
+    });
   }
   function playAlarm() {
     try {
-      ensureAudio();
-      if (audioCtx) {
-        const t0 = audioCtx.currentTime + 0.02;
-        [880, 1174.66].forEach((freq, i) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.0001, t0 + i * 0.2);
-          gain.gain.exponentialRampToValueAtTime(0.18, t0 + i * 0.2 + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.2 + 0.32);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(t0 + i * 0.2);
-          osc.stop(t0 + i * 0.2 + 0.34);
-        });
+      const ctx = ensureAudio();
+      if (ctx) {
+        if (ctx.state === 'running') scheduleAlarmTones(ctx);
+        else ctx.resume().then(() => scheduleAlarmTones(ctx)).catch(() => {});
       }
     } catch {}
-    if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch {} }
+    if (navigator.vibrate) { try { navigator.vibrate([180, 80, 180, 80, 240]); } catch {} }
+  }
+  let flashTimeout = 0;
+  function flashScreen() {
+    els.screenFlash.classList.remove('fire');
+    void els.screenFlash.offsetWidth;
+    els.screenFlash.classList.add('fire');
+    clearTimeout(flashTimeout);
+    flashTimeout = setTimeout(() => els.screenFlash.classList.remove('fire'), 1400);
+  }
+  function requestNotificationPermission() {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default') {
+      try { Notification.requestPermission().catch(() => {}); } catch {}
+    }
+  }
+  function showNativeNotification(title, body) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const options = {
+      body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: 'nowdothis-alarm',
+      renotify: true,
+    };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(title, options))
+        .catch(() => {
+          try { new Notification(title, options); } catch {}
+        });
+    } else {
+      try { new Notification(title, options); } catch {}
+    }
+  }
+  function triggerAlarm(title, body) {
+    playAlarm();
+    flashScreen();
+    showNativeNotification(title, body);
   }
   function updateAlarmButton() {
     els.waitAlarm.textContent = alarmEnabled ? 'alarm on' : 'alarm off';
@@ -1733,6 +1794,7 @@
     alarmEnabled = !alarmEnabled;
     if (alarmEnabled) {
       ensureAudio();
+      requestNotificationPermission();
       ringTomato();
       flashAlarmGoal();
     }
@@ -1758,9 +1820,10 @@
     const remaining = waitAnchorMs - Date.now();
     if (remaining <= 0) {
       const shouldAlarm = alarmEnabled;
+      const nextTask = currentTask();
       stopWaiting();
-      beginFocusTask(currentTask());
-      if (shouldAlarm) playAlarm();
+      beginFocusTask(nextTask);
+      if (shouldAlarm) triggerAlarm('Time to start', nextTask.text);
       return;
     }
     els.waitCountdown.textContent = formatCountdown(remaining);
