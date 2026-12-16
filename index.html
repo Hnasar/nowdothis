@@ -6,6 +6,12 @@
 <title>now do this</title>
 <meta name="description" content="One thing at a time.">
 <meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="now do this">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23000'/><rect x='30' y='30' width='40' height='40' fill='%23fff'/></svg>">
 <style>
   :root {
@@ -129,14 +135,14 @@
     padding: 0.7rem 1.6rem;
     transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
   }
-  button:hover { background: var(--fg); color: var(--bg); }
   button:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
   button.primary { font-weight: 600; }
 
   /* ---- Focus mode ---- */
   .focus {
     flex: 1;
-    justify-content: center;
+    justify-content: flex-end;
+    padding-bottom: clamp(9rem, 30vh, 22rem);
     text-align: center;
     gap: clamp(2rem, 8vh, 4.5rem);
   }
@@ -213,7 +219,6 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  .timer button:hover { background: transparent; color: var(--fg); }
   .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .timer-resets { opacity: 0.6; white-space: nowrap; }
   .timer-of { opacity: 0.6; }
@@ -281,7 +286,6 @@
     text-transform: inherit;
     white-space: nowrap;
   }
-  .corner > button:hover { background: transparent; color: var(--fg); }
   .popover {
     position: absolute;
     right: 0;
@@ -329,26 +333,42 @@
     outline: none;
   }
   .popover-row input:focus { border-color: var(--fg); }
+  .popover-row input::placeholder { color: var(--muted); }
   .popover-row button {
     flex: none;
     font-size: 0.8rem;
-    padding: 0.45rem 1rem;
+    padding: 0.45rem 0.8rem;
   }
   .popover .hint { margin-top: 0.6rem; display: block; font-size: 0.8rem; }
+  .popover-sep { height: 1px; background: var(--line); margin: 0.9rem 0; }
+  #scan-wrap { margin-top: 0.6rem; }
+  #scan-video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 0.4rem;
+    background: #000;
+  }
+  #scan-wrap .popover-row { margin-top: 0.5rem; justify-content: space-between; }
   body.focus-mode .corner { left: auto; right: clamp(0.75rem, 3vw, 1.25rem); }
   .focus-actions {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-wrap: wrap;
-    gap: 0.75rem;
   }
   .undo-toast {
+    position: absolute;
+    right: calc(100% + 0.75rem);
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
     font-size: clamp(0.9rem, 1.6vw, 1.05rem);
     padding: 0.6rem 1.4rem;
   }
   .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
-  @keyframes undo-in { from { opacity: 0; transform: translateY(0.3rem); } }
+  @keyframes undo-in { from { opacity: 0; } }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
   .cheat summary {
@@ -367,7 +387,7 @@
     transition: border-color 120ms ease, color 120ms ease;
   }
   .cheat summary::-webkit-details-marker { display: none; }
-  .cheat summary:hover, .cheat[open] summary { border-color: var(--fg); color: var(--fg); }
+  .cheat[open] summary { border-color: var(--fg); color: var(--fg); }
   .cheat summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
   .cheat table { border-collapse: collapse; width: 100%; margin: 0.75rem 0 0; line-height: 1.8; }
   .cheat td { border: 0; padding: 0 1rem 0 0; vertical-align: top; text-align: left; }
@@ -412,6 +432,12 @@
   @media (hover: none), (pointer: coarse) {
     body.idle .timer { opacity: 1; }
     body.idle { cursor: auto; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover { background: var(--fg); color: var(--bg); }
+    .timer button:hover { background: transparent; color: var(--fg); }
+    .corner > button:hover { background: transparent; color: var(--fg); }
+    .cheat summary:hover { border-color: var(--fg); color: var(--fg); }
   }
 </style>
 </head>
@@ -476,6 +502,20 @@
       <button id="share-copy" type="button">copy</button>
     </div>
     <div class="hint" id="share-msg" role="status"></div>
+    <div class="popover-sep"></div>
+    <div class="popover-row">
+      <input id="import-url" type="text" placeholder="paste a share link" aria-label="Import shared link" spellcheck="false" autocomplete="off">
+      <button id="import-btn" type="button">import</button>
+      <button id="import-camera" type="button" title="Scan a QR code with the camera" aria-label="Scan a QR code with the camera">camera</button>
+    </div>
+    <div class="hint" id="import-msg" role="status"></div>
+    <div id="scan-wrap" hidden>
+      <video id="scan-video" playsinline muted></video>
+      <div class="popover-row">
+        <span class="hint" id="scan-msg">point the camera at a shared QR code</span>
+        <button id="scan-cancel" type="button">cancel</button>
+      </div>
+    </div>
   </div>
   <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
   <button id="share" type="button" aria-haspopup="dialog">share</button>
@@ -495,6 +535,9 @@
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
     defaultMin: $('default-min'), undoToast: $('undo-toast'),
+    importUrl: $('import-url'), importBtn: $('import-btn'), importCamera: $('import-camera'),
+    importMsg: $('import-msg'), scanWrap: $('scan-wrap'), scanVideo: $('scan-video'),
+    scanCancel: $('scan-cancel'), scanMsg: $('scan-msg'),
   };
   const isMac = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
   if (!isMac) {
@@ -804,8 +847,114 @@
     return state.tasks;
   }
 
+  let scanStream = null;
+  let scanTimer = 0;
+  let scanBusy = false;
+
+  function stopCameraScan() {
+    clearInterval(scanTimer);
+    scanTimer = 0;
+    scanBusy = false;
+    if (scanStream) {
+      scanStream.getTracks().forEach((track) => track.stop());
+      scanStream = null;
+    }
+    els.scanVideo.pause();
+    els.scanVideo.srcObject = null;
+    els.scanWrap.hidden = true;
+    els.importCamera.textContent = 'camera';
+  }
+
+  function extractSharePayload(text) {
+    const s = (text || '').trim();
+    if (!s) return '';
+    const marker = s.indexOf('#l=');
+    const raw = marker >= 0 ? s.slice(marker + 3) : s.startsWith('#l=') ? s.slice(3) : s;
+    const payload = raw.split(/[&\s]/)[0];
+    return /^[A-Za-z0-9_-]+$/.test(payload) ? payload : '';
+  }
+
+  async function importSharedText(text) {
+    const payload = extractSharePayload(text);
+    if (!payload) throw new Error('invalid link');
+    const tasks = await decodeTasks(payload);
+    if (!tasks.length) throw new Error('empty list');
+    const next = tasks.findIndex((t) => !t.done);
+    state = { tasks, index: next === -1 ? tasks.length : next };
+    save();
+    stopCameraScan();
+    closeSharePopover();
+    if (state.index >= state.tasks.length) show('finished');
+    else renderFocus();
+  }
+
+  async function importFromInput() {
+    const text = els.importUrl.value.trim();
+    if (!text) {
+      els.importMsg.textContent = 'paste a share link first';
+      return;
+    }
+    els.importMsg.textContent = '';
+    try {
+      await importSharedText(text);
+    } catch {
+      els.importMsg.textContent = 'could not read that link';
+    }
+  }
+
+  async function startCameraScan() {
+    els.importMsg.textContent = '';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      els.importMsg.textContent = 'camera not available in this browser';
+      return;
+    }
+    if (!('BarcodeDetector' in window)) {
+      els.importMsg.textContent = 'QR scanning is not supported here — paste the link instead';
+      return;
+    }
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      els.scanVideo.srcObject = scanStream;
+      els.scanWrap.hidden = false;
+      els.importCamera.textContent = 'stop';
+      await els.scanVideo.play();
+      let detector;
+      try {
+        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      } catch {
+        detector = new window.BarcodeDetector();
+      }
+      scanTimer = setInterval(async () => {
+        if (scanBusy || !scanStream || els.scanVideo.readyState < 2) return;
+        scanBusy = true;
+        try {
+          const codes = await detector.detect(els.scanVideo);
+          if (codes && codes.length) {
+            try {
+              await importSharedText(codes[0].rawValue || '');
+            } catch {
+              els.scanMsg.textContent = 'not a now do this list';
+            }
+          }
+        } catch {} finally {
+          scanBusy = false;
+        }
+      }, 350);
+    } catch {
+      stopCameraScan();
+      els.importMsg.textContent = 'camera permission needed to scan';
+    }
+  }
+
   async function openSharePopover() {
+    stopCameraScan();
     els.shareMsg.textContent = '';
+    els.importMsg.textContent = '';
+    els.importUrl.value = '';
+    els.scanMsg.textContent = 'point the camera at a shared QR code';
     els.qr.style.visibility = 'hidden';
     els.shareUrl.value = '';
     els.sharePop.hidden = false;
@@ -827,6 +976,7 @@
   }
 
   function closeSharePopover() {
+    stopCameraScan();
     els.sharePop.hidden = true;
     els.share.setAttribute('aria-expanded', 'false');
   }
@@ -848,6 +998,18 @@
     }
     closeSharePopover();
   });
+  els.importBtn.addEventListener('click', importFromInput);
+  els.importUrl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      importFromInput();
+    }
+  });
+  els.importCamera.addEventListener('click', () => {
+    if (scanStream) stopCameraScan();
+    else startCameraScan();
+  });
+  els.scanCancel.addEventListener('click', stopCameraScan);
   document.addEventListener('click', (e) => {
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
   });
@@ -1413,6 +1575,12 @@
   } else if (!state.tasks.length) renderList();
   else if (state.index >= state.tasks.length) show('finished');
   else renderFocus();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 })();
 </script>
 </body>
