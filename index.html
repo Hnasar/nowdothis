@@ -34,7 +34,7 @@
   }
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { height: 100%; }
+  html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0;
     background: var(--bg);
@@ -44,11 +44,17 @@
     text-rendering: optimizeLegibility;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
     display: flex;
     flex-direction: column;
+    min-height: 100vh;
+    height: auto;
     min-height: 100dvh;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
+  body.focus-mode { overflow: hidden; }
 
   main {
     position: relative;
@@ -59,8 +65,12 @@
     align-items: center;
     justify-content: center;
     padding: clamp(1.5rem, 5vw, 4rem);
+    padding-left: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-left));
+    padding-right: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-right));
     padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
     width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
     max-width: 72rem;
     margin: 0 auto;
   }
@@ -81,6 +91,7 @@
   }
   textarea {
     width: 100%;
+    min-height: min(18rem, 46vh);
     min-height: min(18rem, 46dvh);
     resize: none;
     background: transparent;
@@ -138,7 +149,8 @@
     font-size: clamp(2.25rem, 9vw, 6.5rem);
     text-wrap: balance;
     overflow-wrap: anywhere;
-    max-width: 22ch;
+    width: 100%;
+    max-width: min(22ch, 100%);
     transition: opacity 220ms ease 90ms, transform 260ms ease 90ms;
   }
   #task .strike {
@@ -167,7 +179,7 @@
   .meta {
     position: fixed;
     bottom: max(0.85rem, env(safe-area-inset-bottom));
-    left: clamp(0.75rem, 3vw, 1.25rem);
+    left: max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-left));
     font-size: 0.8rem;
     letter-spacing: 0.12em;
     color: var(--muted);
@@ -246,7 +258,7 @@
   .corner {
     position: fixed;
     bottom: max(0.85rem, env(safe-area-inset-bottom));
-    right: clamp(0.75rem, 3vw, 1.25rem);
+    right: max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-right));
     display: flex;
     gap: 0.25rem;
     align-items: center;
@@ -273,6 +285,9 @@
     right: 0;
     bottom: calc(100% + 0.75rem);
     width: min(19rem, calc(100vw - 1.5rem));
+    max-height: calc(100vh - 5rem);
+    max-height: calc(100dvh - 5rem);
+    overflow-y: auto;
     background: var(--bg);
     color: var(--fg);
     border: 1px solid var(--line);
@@ -307,6 +322,8 @@
     padding: 0.5rem 0.9rem;
     font: inherit;
     font-size: 0.75rem;
+    user-select: text;
+    -webkit-user-select: text;
     outline: none;
   }
   .popover-row input:focus { border-color: var(--fg); }
@@ -342,6 +359,19 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
     font-size: 0.9em;
+  }
+
+  @media (max-width: 600px) {
+    .timer { flex-wrap: wrap; column-gap: 0.5rem; row-gap: 0.35rem; }
+    .timer-time { order: 1; }
+    .timer-clock { order: 2; margin-left: auto; min-width: 0; }
+    .timer-resets { order: 3; }
+    #timer-reset { order: 4; padding: 0.35rem 0.5rem; }
+    .timer-track { order: 5; flex: 1 1 100%; }
+    .corner { font-size: 0.75rem; gap: 0; }
+    .corner > button { padding: 0.45rem 0.4rem; }
+    .popover-row input { font-size: 16px; }
+    textarea { padding: 1rem; font-size: 1.1rem; }
   }
 </style>
 </head>
@@ -448,12 +478,24 @@
   }
   async function encodeTasks(tasks) {
     const data = new TextEncoder().encode(JSON.stringify(tasks.map((t) => [t.text, t.minutes, t.done ? 1 : 0])));
-    const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    return b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
+    if (typeof CompressionStream !== 'undefined') {
+      try {
+        const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        return 'z' + b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
+      } catch {}
+    }
+    return 'r' + b64url(data);
   }
   async function decodeTasks(payload) {
-    const stream = new Blob([unb64url(payload)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const raw = JSON.parse(await new Response(stream).text());
+    let text;
+    if (payload[0] === 'r') {
+      text = new TextDecoder().decode(unb64url(payload.slice(1)));
+    } else {
+      const compressed = payload[0] === 'z' ? payload.slice(1) : payload;
+      const stream = new Blob([unb64url(compressed)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      text = await new Response(stream).text();
+    }
+    const raw = JSON.parse(text);
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((e) => Array.isArray(e) && typeof e[0] === 'string')
@@ -724,7 +766,9 @@
   });
   els.shareCopy.addEventListener('click', async () => {
     if (!els.shareUrl.value) return;
+    els.shareUrl.focus();
     els.shareUrl.select();
+    els.shareUrl.setSelectionRange(0, 99999);
     try {
       await navigator.clipboard.writeText(els.shareUrl.value);
     } catch {
