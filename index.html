@@ -1190,7 +1190,8 @@
   }
   function renderTimer() {
     const now = Date.now();
-    const nowLabel = timeParts(now).time;
+    const nowParts = timeParts(now);
+    const nowLabel = nowParts.period ? `${nowParts.time} ${nowParts.period}` : nowParts.time;
     const elapsed = runElapsedSeconds(now);
     const task = currentTask();
     els.timerMini.textContent = nowLabel;
