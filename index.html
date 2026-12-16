@@ -244,37 +244,76 @@
   }
   body.idle .timer { opacity: 0.35; }
 
-  .share-row {
+  .corner {
+    position: fixed;
+    bottom: max(0.85rem, env(safe-area-inset-bottom));
+    right: clamp(0.75rem, 3vw, 1.25rem);
     display: flex;
-    gap: 0.75rem;
+    gap: 0.25rem;
     align-items: center;
-    margin-top: 1.5rem;
-    width: 100%;
-    justify-content: flex-end;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    z-index: 20;
   }
-  .share-row button {
+  .corner > button {
     border: 0;
-    padding: 0.25rem 0;
+    padding: 0.35rem 0.5rem;
     color: var(--muted);
-    font-size: 0.85rem;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+    font-size: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
   }
-  .share-row button:hover { background: transparent; color: var(--fg); }
-  .qr-wrap {
-    margin-top: 1rem;
-    width: 100%;
-    display: flex;
-    justify-content: center;
+  .corner > button:hover { background: transparent; color: var(--fg); }
+  .popover {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.6rem);
+    width: min(20rem, calc(100vw - 1.5rem));
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    padding: 1rem;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .popover-title {
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
   }
   #qr {
-    width: 180px;
-    height: 180px;
+    display: block;
+    width: 190px;
+    height: 190px;
+    margin: 0 auto 0.75rem;
     background: #fff;
     border-radius: 0.4rem;
-    padding: 0.5rem;
+    padding: 0.4rem;
     image-rendering: pixelated;
   }
+  .popover-row { display: flex; gap: 0.4rem; }
+  .popover-row input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    font: inherit;
+    font-size: 0.75rem;
+    outline: none;
+  }
+  .popover-row input:focus { border-color: var(--fg); }
+  .popover-row button { padding: 0.35rem 0.8rem; font-size: 0.8rem; }
+  .popover .hint { margin-top: 0.5rem; display: block; }
+  body.focus-mode .corner { right: auto; left: 0; }
+  body.focus-mode #share { display: none; }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
   .cheat summary { cursor: pointer; width: fit-content; }
@@ -313,13 +352,6 @@
       <span class="hint" id="count"></span>
       <button id="ready" class="primary" type="button">Ready</button>
     </div>
-    <div class="share-row">
-      <button id="share" type="button">share link</button>
-      <span class="hint" id="share-msg" role="status"></span>
-    </div>
-    <div class="qr-wrap" id="qr-wrap" hidden>
-      <canvas id="qr" width="220" height="220" aria-label="QR code for the share link"></canvas>
-    </div>
   </section>
 
   <section id="focus" class="focus" aria-live="polite">
@@ -336,10 +368,23 @@
 <footer class="meta" id="meta" hidden>
   <span id="progress"></span>
   <span class="meta-right">
-    <button id="theme" type="button" aria-label="Toggle light or dark mode">theme</button>
     <button id="edit" type="button">edit</button>
   </span>
 </footer>
+
+<div class="corner" id="corner">
+  <div class="popover" id="share-pop" role="dialog" aria-label="Share this list" hidden>
+    <div class="popover-title">share this list</div>
+    <canvas id="qr" width="220" height="220" aria-label="QR code for the share link"></canvas>
+    <div class="popover-row">
+      <input id="share-url" type="text" readonly aria-label="Share link" spellcheck="false">
+      <button id="share-copy" type="button">copy</button>
+    </div>
+    <div class="hint" id="share-msg" role="status"></div>
+  </div>
+  <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
+  <button id="share" type="button" aria-haspopup="dialog">share</button>
+</div>
 
 <script>
 (() => {
@@ -351,7 +396,8 @@
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'),
-    share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), qrWrap: $('qr-wrap'),
+    share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
+    shareUrl: $('share-url'), shareCopy: $('share-copy'),
   };
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
@@ -603,31 +649,77 @@
     return true;
   }
 
-  els.share.addEventListener('click', async () => {
-    const tasks = parse(els.input.value);
+  // tasks to share: the editor contents if the list is showing, otherwise the saved list
+  function shareableTasks() {
+    if (els.list.classList.contains('active')) {
+      const typed = parse(els.input.value);
+      if (typed.length) return typed;
+    }
+    return state.tasks;
+  }
+
+  async function openSharePopover() {
+    els.shareMsg.textContent = '';
+    els.qr.style.visibility = 'hidden';
+    els.shareUrl.value = '';
+    els.sharePop.hidden = false;
+    els.share.setAttribute('aria-expanded', 'true');
+    const tasks = shareableTasks();
     if (!tasks.length) {
-      els.shareMsg.textContent = 'nothing to share';
+      els.shareMsg.textContent = 'add a task to share';
       return;
     }
     try {
       const url = shareUrlFor(await encodeTasks(tasks));
       history.replaceState(null, '', url);
-      let copied = false;
-      try { await navigator.clipboard.writeText(url); copied = true; } catch {}
+      els.shareUrl.value = url;
       const ok = renderQr(url, els.qr);
-      els.qrWrap.hidden = !ok;
-      els.shareMsg.textContent = copied ? (ok ? 'link copied' : 'link copied — too long for a QR code') : 'link is in the address bar';
-      setTimeout(() => { els.shareMsg.textContent = ''; }, 4000);
+      if (ok) els.qr.style.visibility = 'visible';
+      els.shareMsg.textContent = ok ? '' : 'too long for a QR code — copy the link instead';
+      try { await navigator.clipboard.writeText(url); els.shareMsg.textContent = 'link copied'; } catch {}
     } catch {
       els.shareMsg.textContent = 'could not create link';
     }
+  }
+
+  function closeSharePopover() {
+    els.sharePop.hidden = true;
+    els.share.setAttribute('aria-expanded', 'false');
+  }
+
+  els.share.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (els.sharePop.hidden) openSharePopover();
+    else closeSharePopover();
   });
+  els.shareCopy.addEventListener('click', async () => {
+    if (!els.shareUrl.value) return;
+    els.shareUrl.select();
+    try {
+      await navigator.clipboard.writeText(els.shareUrl.value);
+      els.shareMsg.textContent = 'link copied';
+    } catch {
+      document.execCommand('copy');
+      els.shareMsg.textContent = 'link copied';
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.sharePop.hidden) {
+      e.stopPropagation();
+      closeSharePopover();
+    }
+  }, true);
 
   // ---- theme ----
   function applyTheme(theme) {
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
-    els.theme.textContent = theme === 'light' ? 'dark' : 'light';
+    const isLight = theme ? theme === 'light' : matchMedia('(prefers-color-scheme: light)').matches;
+    els.theme.textContent = isLight ? 'light' : 'dark';
+    els.theme.setAttribute('aria-pressed', isLight ? 'true' : 'false');
   }
   let savedTheme = null;
   try { savedTheme = localStorage.getItem(THEME_KEY); } catch {}
@@ -721,6 +813,8 @@
       if (key === 'focus') el.classList.toggle('focus', key === name);
     }
     els.meta.hidden = name !== 'focus';
+    document.body.classList.toggle('focus-mode', name === 'focus');
+    if (name === 'focus') closeSharePopover();
     if (name !== 'focus') {
       stopTimer();
     } else if (!timerId) {
