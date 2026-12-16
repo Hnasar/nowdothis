@@ -223,6 +223,17 @@
   .timer-of { opacity: 0.6; }
   .timer-of::before { content: " / "; }
   .timer-of:empty { display: none; }
+  #timer-goal { display: inline-block; padding: 0 0.2em; margin: 0 -0.2em; border-radius: 0.25em; }
+  #timer-goal.flash { animation: goal-flash 900ms ease; }
+  .timer-of.flash { animation: of-flash 900ms ease; }
+  @keyframes goal-flash {
+    0%, 100% { background: transparent; color: inherit; }
+    25%, 45% { background: var(--fg); color: var(--bg); }
+  }
+  @keyframes of-flash {
+    0%, 100% { opacity: 0.6; }
+    25%, 45% { opacity: 1; }
+  }
   .timer-track {
     flex: 1;
     height: 2px;
@@ -445,7 +456,7 @@
 </head>
 <body>
 <div class="timer" id="timer" role="timer" hidden>
-  <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span><span class="timer-of" id="timer-total"></span></span>
+  <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"><span id="timer-goal">00:00</span></span><span class="timer-of" id="timer-total"></span></span>
   <span class="timer-resets" id="timer-resets" hidden></span>
   <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
@@ -534,6 +545,7 @@
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
+    timerGoal: $('timer-goal'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
     defaultMin: $('default-min'), undoToast: $('undo-toast'),
@@ -1102,10 +1114,17 @@
       els.timerClock.textContent = '';
     }
   }
-  function startTimer(task) {
+  function startTimer(task, animate = true) {
     goalSec = Math.round((task.minutes || defaultMinutes) * 60);
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
-    els.timerOf.textContent = goalText;
+    els.timerGoal.textContent = goalText;
+    if (animate) {
+      for (const el of [els.timerGoal, els.timerOf]) {
+        el.classList.remove('flash');
+        void el.offsetWidth;
+        el.classList.add('flash');
+      }
+    }
     startedAt = Date.now();
     renderTimer();
     clearInterval(timerId);
@@ -1133,7 +1152,7 @@
     task.accumulatedSeconds = taskElapsedSeconds(task, now);
     task.resets = (task.resets || 0) + 1;
     save();
-    startTimer(task);
+    startTimer(task, false);
   });
   document.addEventListener('pointermove', wake, { passive: true });
   document.addEventListener('pointerdown', wake, { passive: true });
