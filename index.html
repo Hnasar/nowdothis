@@ -217,7 +217,6 @@
   .timer-of { opacity: 0.6; }
   .timer-of::before { content: " / "; }
   .timer-of:empty { display: none; }
-  .timer-of::before { content: " / "; }
   .timer-track {
     flex: 1;
     height: 2px;
@@ -355,7 +354,25 @@
   .cheat summary::-webkit-details-marker { display: none; }
   .cheat summary:hover, .cheat[open] summary { border-color: var(--fg); color: var(--fg); }
   .cheat summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-  .cheat ul { list-style: none; margin: 0.75rem 0 0; padding: 0; line-height: 1.8; }
+  .cheat table { border-collapse: collapse; width: 100%; margin: 0.75rem 0 0; line-height: 1.8; }
+  .cheat td { border: 0; padding: 0 1rem 0 0; vertical-align: top; text-align: left; }
+  .cheat .shortcuts { margin: 0.75rem 0 0; white-space: nowrap; overflow-x: auto; line-height: 1.8; }
+  .cheat .default-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; }
+  .cheat .default-row input {
+    width: 3.8rem;
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 0.35rem;
+    padding: 0.25rem 0.4rem;
+    font: inherit;
+    font-size: 1rem;
+    text-align: center;
+    user-select: text;
+    -webkit-user-select: text;
+    outline: none;
+  }
+  .cheat .default-row input:focus { border-color: var(--fg); }
   .cheat code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
@@ -394,13 +411,15 @@
       placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     <details class="cheat" id="cheat">
       <summary aria-label="Syntax and shortcuts" title="Syntax &amp; shortcuts">?</summary>
-      <ul>
-        <li><code>foo - 30min</code>, <code>foo (1.5h)</code> — duration at the end sets the timer</li>
-        <li><code>- bar</code>, <code>* bar</code>, <code>[ ] bar</code> — list bullets are stripped</li>
-        <li><code>[x] bar - 35 min</code> — done tasks keep how long they took</li>
-        <li><code id="ready-key">⌘↵</code> — ready</li>
-        <li><code>↵</code> — done · <code>⌫</code> — undo · <code>esc</code> — edit</li>
-      </ul>
+      <table>
+        <tbody>
+          <tr><td><code>foo - 30min</code>, <code>foo (1.5h)</code></td><td>duration at the end sets the timer</td></tr>
+          <tr><td><code>- bar</code>, <code>* bar</code>, <code>[ ] bar</code></td><td>list bullets are stripped</td></tr>
+          <tr><td><code>[x] bar - 35 min</code></td><td>done tasks keep how long they took</td></tr>
+        </tbody>
+      </table>
+      <p class="shortcuts"><code id="ready-key">⌘↵</code> ready · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
+      <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
     </details>
     <div class="actions">
       <span class="hint" id="count"></span>
@@ -450,11 +469,38 @@
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
+    defaultMin: $('default-min'),
   };
   const isMac = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
-  if (!isMac) $('ready-key').textContent = 'Ctrl+Enter';
+  if (!isMac) {
+    $('ready-key').textContent = 'Ctrl+Enter';
+    $('undo-key').textContent = 'Ctrl+Z';
+  }
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
+  const DEFAULT_KEY = 'nowdothis.defaultMinutes';
+  let defaultMinutes = 25;
+  try {
+    const savedDefault = parseInt(localStorage.getItem(DEFAULT_KEY) || '', 10);
+    if (savedDefault > 0 && savedDefault <= 1440) defaultMinutes = savedDefault;
+  } catch {}
+  els.defaultMin.value = defaultMinutes;
+  els.defaultMin.addEventListener('input', () => {
+    const v = parseFloat(els.defaultMin.value);
+    if (!(v > 0) || v > 1440) return;
+    defaultMinutes = Math.max(1, Math.round(v));
+    try { localStorage.setItem(DEFAULT_KEY, String(defaultMinutes)); } catch {}
+    if (timerId) renderTimer();
+  });
+  els.defaultMin.addEventListener('change', () => {
+    const v = parseFloat(els.defaultMin.value);
+    if (v > 0 && v <= 1440) {
+      defaultMinutes = Math.max(1, Math.round(v));
+      try { localStorage.setItem(DEFAULT_KEY, String(defaultMinutes)); } catch {}
+      if (timerId) renderTimer();
+    }
+    els.defaultMin.value = defaultMinutes;
+  });
   const CELEBRATE_KEY = 'nowdothis.celebrate';
   const celebrateCanvas = $('celebrate');
   const celCtx = celebrateCanvas.getContext('2d');
@@ -464,7 +510,6 @@
     { kind: 'rings', colors: ['#5eead4', '#fda4af', '#fde047', '#93c5fd'] },
   ];
   let celebrationRaf = 0;
-  const GOAL = 25 * 60;
   let state = { tasks: [], index: 0 };
 
   // ---- share links (#l=<deflate-raw base64url>) ----
@@ -808,7 +853,7 @@
   });
 
   // ---- timer ----
-  let startedAt = 0, timerId = 0, idleId = 0, goalSec = GOAL;
+  let startedAt = 0, timerId = 0, idleId = 0, goalSec = defaultMinutes * 60;
   function pad(n) { return String(n).padStart(2, '0'); }
   const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
   function fmtClock(date) {
@@ -828,7 +873,7 @@
   function totalTaskMinutes() {
     const mins = state.tasks.reduce((sum, t) => {
       if (t && t.done && typeof t.actualSeconds === 'number') return sum + t.actualSeconds / 60;
-      return sum + ((t && t.minutes) || GOAL / 60);
+      return sum + ((t && t.minutes) || defaultMinutes);
     }, 0);
     return Math.round(mins);
   }
@@ -861,7 +906,7 @@
     }
   }
   function startTimer(task) {
-    goalSec = Math.round((task.minutes || 0) * 60) || GOAL;
+    goalSec = Math.round((task.minutes || defaultMinutes) * 60);
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerOf.textContent = goalText;
     startedAt = Date.now();
@@ -1082,6 +1127,24 @@
     save();
   }
 
+  function undoTask() {
+    clearTimeout(shuffleId);
+    shuffleId = 0;
+    lastDoneAt = 0;
+    if (state.index <= 0) return;
+    state.index--;
+    const task = currentTask();
+    if (task.done) {
+      delete task.done;
+      delete task.actualSeconds;
+      delete task.accumulatedSeconds;
+      delete task.resets;
+    }
+    save();
+    freezeTimer();
+    renderFocus();
+  }
+
   els.done.addEventListener('click', () => {
     if (!els.focus.classList.contains('active')) return;
     if (state.index >= state.tasks.length) return;
@@ -1134,24 +1197,12 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       els.done.click();
-    } else if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    } else if (
+      (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) ||
+      (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey)
+    ) {
       e.preventDefault();
-      clearTimeout(shuffleId);
-      shuffleId = 0;
-      lastDoneAt = 0;
-      if (state.index > 0) {
-        state.index--;
-        const task = currentTask();
-        if (task.done) {
-          delete task.done;
-          delete task.actualSeconds;
-          delete task.accumulatedSeconds;
-          delete task.resets;
-        }
-        save();
-        freezeTimer();
-        renderFocus();
-      }
+      undoTask();
     } else if (e.key === 'Escape') {
       els.editCorner.click();
     }
