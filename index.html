@@ -283,12 +283,13 @@
     font-variant-numeric: tabular-nums;
     touch-action: manipulation;
   }
-  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem !important; opacity: 0.75; position: relative; z-index: 2; }
-  #timer-alarm svg { display: block; pointer-events: none; transform-origin: 50% 70%; }
-  #timer-alarm .tomato-body { fill: currentColor; fill-opacity: 0.12; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem !important; opacity: 0.45; position: relative; z-index: 2; transition: color 450ms ease, opacity 450ms ease; }
+  #timer-alarm svg { display: block; pointer-events: none; transform-origin: 50% 100%; }
+  #timer-alarm .tomato-body { fill: currentColor; fill-opacity: 0.12; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; transition: fill 450ms ease, fill-opacity 450ms ease, stroke 450ms ease; }
   #timer-alarm .tomato-leaf,
   #timer-alarm .tomato-hands,
   #timer-alarm .tomato-slash { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #timer-alarm .tomato-hands { transition: stroke 450ms ease; }
   #timer-alarm .tomato-hands { stroke-width: 1.6; }
   #timer-alarm[aria-pressed="true"] { opacity: 1; }
   #timer-alarm[aria-pressed="true"] .tomato-slash { display: none; }
