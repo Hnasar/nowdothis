@@ -461,12 +461,17 @@
     white-space: nowrap;
   }
   #corner-toggle {
-    font-size: 1rem;
+    font-size: 1.05rem;
+    font-weight: 600;
     line-height: 1;
-    padding: 0.3rem 0.5rem;
-    transition: transform 160ms ease, color 160ms ease;
+    letter-spacing: 0.08em;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    transition: color 160ms ease, border-color 160ms ease;
   }
-  .corner.open #corner-toggle { transform: rotate(180deg); color: var(--fg); }
+  .corner.open #corner-toggle { color: var(--fg); border-color: var(--fg); }
   .popover {
     position: absolute;
     right: 0;
@@ -639,8 +644,8 @@
     #timer-reset { order: 4; padding: 0.35rem 0.75rem; min-height: 34px; }
     .timer-track { order: 5; flex: 1 1 100%; }
     .corner { font-size: 0.75rem; gap: 0; }
-    .corner-actions button,
-    #corner-toggle { padding: 0.45rem 0.4rem; }
+    .corner-actions button { padding: 0.45rem 0.4rem; }
+    #corner-toggle { padding: 0.45rem 0.65rem; }
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
     .shadow-time { font-size: 0.64rem; }
@@ -789,7 +794,7 @@
     <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
     <button id="share" type="button" aria-haspopup="dialog">share</button>
   </div>
-  <button id="corner-toggle" type="button" aria-expanded="false" aria-label="Show controls" title="Show controls">‹</button>
+  <button id="corner-toggle" type="button" aria-expanded="false" aria-label="Show controls" title="Show controls">...</button>
 </div>
 
 <script>
@@ -2420,6 +2425,7 @@
     els.cornerToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     els.cornerToggle.setAttribute('aria-label', open ? 'Hide controls' : 'Show controls');
     els.cornerToggle.title = open ? 'Hide controls' : 'Show controls';
+    els.cornerToggle.textContent = open ? '×' : '...';
     if (els.cornerActions) els.cornerActions.inert = !open;
     if (!open) closeSharePopover();
   }
