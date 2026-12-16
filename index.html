@@ -293,9 +293,9 @@
   #timer-alarm .tomato-hands { stroke-width: 1.6; }
   #timer-alarm[aria-pressed="true"] { opacity: 1; }
   #timer-alarm[aria-pressed="true"] .tomato-slash { display: none; }
-  #timer-alarm.ringing { color: #e5533d; opacity: 1; }
-  #timer-alarm.ringing .tomato-body { fill: currentColor; fill-opacity: 0.95; stroke: currentColor; }
-  #timer-alarm.ringing .tomato-hands { stroke: var(--bg); stroke-width: 1.8; }
+  #timer-alarm.ringing { color: #e5533d; opacity: 1; transition: none; }
+  #timer-alarm.ringing .tomato-body { fill: currentColor; fill-opacity: 0.95; stroke: currentColor; transition: none; }
+  #timer-alarm.ringing .tomato-hands { stroke: var(--bg); stroke-width: 1.8; transition: none; }
   #timer-alarm.ringing svg { animation: tomato-ring 0.6s ease 1; }
   @keyframes tomato-ring {
     0%, 100% { transform: rotate(0deg); }
