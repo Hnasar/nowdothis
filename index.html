@@ -662,7 +662,7 @@
       els.shareUrl.value = url;
       const ok = renderQr(url, els.qr);
       if (ok) els.qr.style.visibility = 'visible';
-      els.shareMsg.textContent = ok ? 'scan the code or copy the link' : 'too long for a QR code — copy the link instead';
+      els.shareMsg.textContent = ok ? '' : 'too long for a QR code';
     } catch {
       els.shareMsg.textContent = 'could not create link';
     }
