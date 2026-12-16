@@ -336,6 +336,21 @@
   }
   .popover .hint { margin-top: 0.6rem; display: block; font-size: 0.8rem; }
   body.focus-mode .corner { left: auto; right: clamp(0.75rem, 3vw, 1.25rem); }
+  .undo-toast {
+    position: fixed;
+    right: max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-right));
+    bottom: calc(max(0.85rem, env(safe-area-inset-bottom)) + 2.75rem);
+    z-index: 21;
+    padding: 0.45rem 1.1rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--fg);
+    border-radius: 999px;
+  }
+  .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
+  @keyframes undo-in { from { opacity: 0; transform: translateY(0.35rem); } }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
   .cheat summary {
@@ -451,6 +466,8 @@
   <span id="progress"></span>
 </div>
 
+<button id="undo-toast" class="undo-toast" type="button" hidden>undo</button>
+
 <div class="corner" id="corner">
   <div class="popover" id="share-pop" role="dialog" aria-label="Share this list" hidden>
     <div class="popover-title">Share a copy of this list</div>
@@ -478,7 +495,7 @@
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
-    defaultMin: $('default-min'),
+    defaultMin: $('default-min'), undoToast: $('undo-toast'),
   };
   const isMac = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
   if (!isMac) {
@@ -1018,6 +1035,7 @@
       if (key === 'focus') el.classList.toggle('focus', key === name);
     }
     els.meta.hidden = name !== 'focus';
+    if (name === 'list') hideUndoToast();
     document.body.classList.toggle('focus-mode', name === 'focus');
     if (name === 'focus') closeSharePopover();
     if (name === 'finished') startCelebration(); else stopCelebration();
@@ -1147,7 +1165,24 @@
     save();
   }
 
+  let undoTimeout = 0;
+  function hideUndoToast() {
+    clearTimeout(undoTimeout);
+    undoTimeout = 0;
+    els.undoToast.hidden = true;
+  }
+  function showUndoToast() {
+    els.undoToast.hidden = false;
+    clearTimeout(undoTimeout);
+    undoTimeout = setTimeout(() => { els.undoToast.hidden = true; undoTimeout = 0; }, 4000);
+  }
+  els.undoToast.addEventListener('click', () => {
+    hideUndoToast();
+    undoTask();
+  });
+
   function undoTask() {
+    hideUndoToast();
     clearTimeout(shuffleId);
     shuffleId = 0;
     lastDoneAt = 0;
@@ -1172,6 +1207,7 @@
     const rapid = now - lastDoneAt < STRIKE_MS || shuffleId !== 0;
     lastDoneAt = now;
     completeCurrentTask();
+    showUndoToast();
     els.done.blur();
     if (rapid) {
       // clicking again before the strike finishes: jump straight to the next task
