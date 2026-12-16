@@ -731,7 +731,6 @@
   const DEFAULT_KEY = 'nowdothis.defaultMinutes';
   const ALARM_KEY = 'nowdothis.alarm';
   let alarmEnabled = false;
-  try { alarmEnabled = localStorage.getItem(ALARM_KEY) === '1'; } catch {}
   let defaultMinutes = 25;
   try {
     const savedDefault = parseInt(localStorage.getItem(DEFAULT_KEY) || '', 10);
