@@ -1048,9 +1048,17 @@
   }
 
   function updateCount() {
-    const n = parse(els.input.value).length;
-    els.count.textContent = n ? `${n} ${n === 1 ? 'task' : 'tasks'}` : '';
+    const tasks = parse(els.input.value);
+    if (!tasks.length) { els.count.textContent = ''; return; }
+    const open = tasks.filter((t) => !t.done);
+    if (!open.length) { els.count.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} / all done`; return; }
+    const mins = Math.round(open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0));
+    const end = new Date(Date.now() + mins * 60000);
+    els.count.textContent = `${open.length} ${open.length === 1 ? 'task' : 'tasks'} / ${formatTotalMinutes(mins)} / until ${fmtClock(end)}`;
   }
+  setInterval(() => {
+    if (els.list.classList.contains('active')) updateCount();
+  }, 10000);
 
   function renderFocus() {
     if (state.index >= state.tasks.length) {
