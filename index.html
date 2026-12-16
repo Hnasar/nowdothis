@@ -495,17 +495,9 @@
 
 <div class="corner" id="corner">
   <div class="popover" id="share-pop" role="dialog" aria-label="Share this list" hidden>
-    <div class="popover-title">Share a copy of this list</div>
-    <canvas id="qr" width="220" height="220" aria-label="QR code for the share link"></canvas>
-    <div class="popover-row">
-      <input id="share-url" type="text" readonly aria-label="Share link" spellcheck="false">
-      <button id="share-copy" type="button">copy</button>
-    </div>
-    <div class="hint" id="share-msg" role="status"></div>
-    <div class="popover-sep"></div>
     <div class="popover-row">
       <input id="import-url" type="text" placeholder="paste a share link" aria-label="Import shared link" spellcheck="false" autocomplete="off">
-      <button id="import-btn" type="button">import</button>
+      <button id="import-btn" type="button" hidden>import</button>
       <button id="import-camera" type="button" title="Scan a QR code with the camera" aria-label="Scan a QR code with the camera">camera</button>
     </div>
     <div class="hint" id="import-msg" role="status"></div>
@@ -516,6 +508,14 @@
         <button id="scan-cancel" type="button">cancel</button>
       </div>
     </div>
+    <div class="popover-sep"></div>
+    <div class="popover-title">Share a copy of this list</div>
+    <canvas id="qr" width="220" height="220" aria-label="QR code for the share link"></canvas>
+    <div class="popover-row">
+      <input id="share-url" type="text" readonly aria-label="Share link" spellcheck="false">
+      <button id="share-copy" type="button">copy</button>
+    </div>
+    <div class="hint" id="share-msg" role="status"></div>
   </div>
   <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
   <button id="share" type="button" aria-haspopup="dialog">share</button>
@@ -954,6 +954,7 @@
     els.shareMsg.textContent = '';
     els.importMsg.textContent = '';
     els.importUrl.value = '';
+    els.importBtn.hidden = true;
     els.scanMsg.textContent = 'point the camera at a shared QR code';
     els.qr.style.visibility = 'hidden';
     els.shareUrl.value = '';
@@ -999,6 +1000,9 @@
     closeSharePopover();
   });
   els.importBtn.addEventListener('click', importFromInput);
+  els.importUrl.addEventListener('input', () => {
+    els.importBtn.hidden = !els.importUrl.value.trim();
+  });
   els.importUrl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
