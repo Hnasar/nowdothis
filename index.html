@@ -271,7 +271,6 @@
     letter-spacing: 0.12em;
     color: var(--muted);
     pointer-events: auto;
-    cursor: pointer;
     z-index: 25;
   }
   .timer button {
@@ -310,7 +309,8 @@
     #timer-alarm.ringing svg { animation: none; }
   }
   #timer-reset { position: relative; z-index: 2; min-height: 28px; }
-  .timer-mini { display: none; width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
+  .timer-clock, .timer-mini { cursor: pointer; }
+  .timer-mini { display: none; text-align: center; font-variant-numeric: tabular-nums; }
   .timer.compact { justify-content: center; }
   .timer.compact > :not(.timer-mini) { display: none !important; }
   .timer.compact .timer-mini { display: block; }
@@ -582,7 +582,7 @@
 </style>
 </head>
 <body>
-<div class="timer" id="timer" role="timer" hidden title="Tap to toggle clock">
+<div class="timer" id="timer" role="timer" hidden title="Tap the time to toggle clock">
   <button id="timer-alarm" type="button" aria-pressed="false" aria-label="Task alarm off" title="Task alarm off">
     <svg class="tomato" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <path class="tomato-body" d="M12 7.4C7.7 7.4 4.5 10.1 4.5 13.7c0 3.5 3.2 6 7.5 6s7.5-2.5 7.5-6c0-3.6-3.2-6.3-7.5-6.3Z"></path>
@@ -1805,9 +1805,13 @@
     e.stopPropagation();
     toggleAlarm();
   });
-  els.timer.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
-    els.timer.classList.toggle('compact');
+  els.timerClock.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.timer.classList.add('compact');
+  });
+  els.timerMini.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.timer.classList.remove('compact');
   });
   els.waitNow.addEventListener('click', () => {
     if (!waiting) return;
