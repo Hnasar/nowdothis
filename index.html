@@ -856,6 +856,7 @@
   let startedAt = 0, timerId = 0, idleId = 0, goalSec = defaultMinutes * 60;
   function pad(n) { return String(n).padStart(2, '0'); }
   const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+  const shortTimeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
   function fmtClock(date) {
     return timeFmt.formatToParts(date)
       .filter((p) => p.type !== 'dayPeriod')
@@ -900,7 +901,10 @@
     els.timerResets.textContent = resets === 1 ? '1 reset' : `${resets} resets`;
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
-      els.timerClock.textContent = `${fmtClock(now)} / ${fmtClock(end)}`;
+      const afterMins = state.tasks.slice(state.index + 1)
+        .reduce((sum, t) => sum + (t && !t.done ? (t.minutes || defaultMinutes) : 0), 0);
+      const allEnd = new Date(end.getTime() + afterMins * 60000);
+      els.timerClock.textContent = `${fmtClock(now)} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
     } else {
       els.timerClock.textContent = '';
     }
@@ -1054,7 +1058,8 @@
     if (!open.length) { els.count.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} / all done`; return; }
     const mins = Math.round(open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0));
     const end = new Date(Date.now() + mins * 60000);
-    els.count.textContent = `${open.length} ${open.length === 1 ? 'task' : 'tasks'} / ${formatTotalMinutes(mins)} / until ${fmtClock(end)}`;
+    const durationLabel = `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
+    els.count.textContent = `${open.length} ${open.length === 1 ? 'task' : 'tasks'} / ${durationLabel} / until ${shortTimeFmt.format(end)}`;
   }
   setInterval(() => {
     if (els.list.classList.contains('active')) updateCount();
