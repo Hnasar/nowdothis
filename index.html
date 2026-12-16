@@ -111,7 +111,9 @@
     min-height: min(18rem, 46dvh);
     resize: none;
     background: transparent;
-    color: var(--fg);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--fg);
     border: 1px solid var(--line);
     border-radius: 0.5rem;
     padding: var(--ta-pad);
@@ -123,12 +125,12 @@
     transition: border-color 120ms ease;
   }
   textarea { user-select: text; -webkit-user-select: text; }
-  textarea::placeholder { color: var(--muted); }
+  textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); }
   textarea:focus { border-color: var(--fg); }
   .editor-shadows {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: 2;
     overflow: hidden;
     border: 1px solid transparent;
     border-radius: 0.5rem;
@@ -140,7 +142,7 @@
     font: inherit;
     font-size: var(--ta-font);
     line-height: 1.5;
-    color: transparent;
+    color: var(--fg);
     white-space: pre-wrap;
     overflow-wrap: break-word;
     word-break: break-word;
@@ -149,6 +151,7 @@
     will-change: transform;
   }
   .shadow-line { position: relative; min-height: 1.5em; }
+  .shadow-line.done { color: var(--muted); opacity: 0.65; }
   .shadow-time {
     position: absolute;
     right: calc(var(--ta-pad) - var(--ta-pad-right));
@@ -1545,9 +1548,11 @@
     const tasks = entries.filter((e) => e.task).map((e) => e.task);
     const schedule = computeSchedule(tasks);
     const byLine = new Map();
+    const doneLines = new Set();
     let taskIndex = 0;
     for (const entry of entries) {
       if (!entry.task) continue;
+      if (entry.task.done) doneLines.add(entry.line);
       const slot = schedule[taskIndex++];
       if (slot) byLine.set(entry.line, formatInterval(slot.startMs, slot.endMs));
     }
@@ -1555,7 +1560,7 @@
     els.shadowsInner.textContent = '';
     lines.forEach((line, i) => {
       const div = document.createElement('div');
-      div.className = 'shadow-line';
+      div.className = doneLines.has(i) ? 'shadow-line done' : 'shadow-line';
       div.textContent = line || '\u200b';
       const label = byLine.get(i);
       if (label) {
