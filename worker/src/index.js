@@ -175,6 +175,7 @@ export class AlarmScheduler {
         title: data.title || 'now do this',
         body: data.body || "Time's up",
         fireAt: data.fireAt,
+        tag: data.tag || `nowdothis-${data.fireAt}`,
       });
       if (status === 404 || status === 410) return;
     } catch {}
@@ -283,7 +284,8 @@ export default {
         return new Response('bad subscription', { status: 400, headers: cors });
       }
       if (typeof body.title !== 'string' || typeof body.body !== 'string' ||
-          body.title.length > 120 || body.body.length > 240) {
+          body.title.length > 120 || body.body.length > 240 ||
+          (body.tag !== undefined && (typeof body.tag !== 'string' || body.tag.length > 80))) {
         return new Response('bad notification', { status: 400, headers: cors });
       }
 
@@ -309,6 +311,7 @@ export default {
         fireAt,
         title: body.title.slice(0, 120),
         body: body.body.slice(0, 240),
+        tag: body.tag ? body.tag.slice(0, 80) : `nowdothis-${fireAt}`,
       };
       await stub.fetch('https://alarm/schedule', {
         method: 'POST',

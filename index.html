@@ -1474,7 +1474,9 @@
 
   // ---- timer ----
   let startedAt = 0, timerId = 0, idleId = 0, goalSec = defaultMinutes * 60;
-  let waitInterval = 0, waiting = false, waitAnchorMs = 0, alarmFired = false;
+  let alarmTimeoutId = 0;
+  let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, alarmFired = false;
+  const PUSH_LEAD_MS = 2000;
   function pad(n) { return String(n).padStart(2, '0'); }
   const shortTimeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
   const shortTimeFmtSec = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
@@ -1512,7 +1514,8 @@
     const now = Date.now();
     const nowParts = timeParts(now);
     const nowLabel = nowParts.period ? `${nowParts.time} ${nowParts.period}` : nowParts.time;
-    const elapsed = runElapsedSeconds(now);
+    const elapsedMs = startedAt ? Math.max(0, now - startedAt) : 0;
+    const elapsed = Math.floor(elapsedMs / 1000);
     const task = currentTask();
     els.timerMini.textContent = nowLabel;
     els.timerTotal.textContent = formatTotalMinutes(totalTaskMinutes());
@@ -1533,16 +1536,17 @@
     els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / goalSec)})`;
     els.timerFill.classList.toggle('over', elapsed > goalSec);
     // reset is only offered once this run has reached its goal
-    const finished = elapsed >= goalSec;
+    const finished = !!startedAt && elapsedMs >= goalSec * 1000;
     els.timerReset.hidden = !finished;
     els.timerReset.title = `Reset ${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)} timer`;
     if (startedAt && finished && !alarmFired) {
       alarmFired = true;
       state.alarmFired = true;
       save();
-      if (alarmEnabled) {
+      if (alarmEnabled && !(document.hidden && pushArmed)) {
+        const fireAt = startedAt + goalSec * 1000;
         const message = alarmCopy('done', task.text, goalSec);
-        triggerAlarm(message.title, message.body);
+        triggerAlarm(message.title, message.body, alarmTag(fireAt));
       }
     }
     const resets = task.resets || 0;
@@ -1559,6 +1563,30 @@
       els.timerEnd.textContent = '';
       els.timerAllEnd.textContent = '';
     }
+  }
+  function alarmTag(ms) {
+    return `nowdothis-${Math.round(ms)}`;
+  }
+  function scheduleAlarmTimeout() {
+    clearTimeout(alarmTimeoutId);
+    alarmTimeoutId = 0;
+    if (!startedAt || waitAnchorMs) return;
+    const target = startedAt + goalSec * 1000;
+    const check = () => {
+      alarmTimeoutId = 0;
+      if (!startedAt || waitAnchorMs) return;
+      if (Date.now() >= target) {
+        renderTimer();
+        return;
+      }
+      alarmTimeoutId = setTimeout(check, Math.max(1, target - Date.now() + 2));
+    };
+    const delay = target - Date.now();
+    if (delay <= 0) {
+      renderTimer();
+      return;
+    }
+    alarmTimeoutId = setTimeout(check, delay + 2);
   }
   function startTimer(task, animate = true, restoreAt = 0) {
     const restoring = restoreAt > 0;
@@ -1580,13 +1608,18 @@
     state.alarmFired = alarmFired || false;
     save();
     updateCurrentPush();
+    clearTimeout(alarmTimeoutId);
+    alarmTimeoutId = 0;
     renderTimer();
+    scheduleAlarmTimeout();
     clearInterval(timerId);
     timerId = setInterval(renderTimer, 1000);
   }
   function freezeTimer() {
     clearInterval(timerId);
     timerId = 0;
+    clearTimeout(alarmTimeoutId);
+    alarmTimeoutId = 0;
     startedAt = 0;
     if ('timerStartedAt' in state) delete state.timerStartedAt;
     if ('alarmFired' in state) delete state.alarmFired;
@@ -1952,6 +1985,7 @@
 
   let pushEpoch = 0;
   let pushSetupPromise = null;
+  let pushArmed = false;
   function b64urlFromBuffer(buffer) {
     let s = '';
     for (const b of new Uint8Array(buffer)) s += String.fromCharCode(b);
@@ -1999,25 +2033,30 @@
     return pushSetupPromise;
   }
   async function postPush(path, body) {
-    if (!PUSH_ENDPOINT) return;
+    if (!PUSH_ENDPOINT) return false;
     try {
-      await fetch(PUSH_ENDPOINT + path, {
+      const response = await fetch(PUSH_ENDPOINT + path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         keepalive: true,
       });
-    } catch {}
+      return response.ok;
+    } catch {
+      return false;
+    }
   }
   function cancelPush() {
     pushEpoch++;
+    pushArmed = false;
     if (!PUSH_ENDPOINT || !('Notification' in window) || Notification.permission !== 'granted') return;
     postPush('/cancel', { id: getDeviceId() });
   }
-  function schedulePush(fireAt, title, body) {
+  function schedulePush(fireAt, title, body, tag) {
     const epoch = ++pushEpoch;
+    pushArmed = false;
     if (!alarmEnabled || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) return;
-    getPushSubscription().then((sub) => {
+    getPushSubscription().then(async (sub) => {
       if (!sub || epoch !== pushEpoch || !alarmEnabled) return;
       const json = sub.toJSON ? sub.toJSON() : {
         endpoint: sub.endpoint,
@@ -2026,13 +2065,15 @@
           auth: b64urlFromBuffer(sub.getKey('auth')),
         },
       };
-      postPush('/schedule', {
+      const ok = await postPush('/schedule', {
         id: getDeviceId(),
         fireAt: Math.round(fireAt),
         title,
         body,
+        tag,
         subscription: json,
       });
+      if (epoch === pushEpoch && alarmEnabled) pushArmed = !!ok;
     });
   }
   function formatAlarmDuration(seconds) {
@@ -2063,14 +2104,15 @@
     }
     if (waiting && waitAnchorMs) {
       const message = alarmCopy('start', currentTask().text);
-      schedulePush(waitAnchorMs, message.title, message.body);
+      schedulePush(waitAnchorMs, message.title, message.body, alarmTag(waitAnchorMs));
       return;
     }
     if (startedAt) {
       const fireAt = startedAt + goalSec * 1000;
       if (fireAt > Date.now() + 500) {
         const message = alarmCopy('done', currentTask().text, goalSec);
-        schedulePush(fireAt, message.title, message.body);
+        const scheduleAt = Math.max(Date.now() + 500, fireAt - PUSH_LEAD_MS);
+        schedulePush(scheduleAt, message.title, message.body, alarmTag(fireAt));
       } else {
         cancelPush();
       }
@@ -2130,14 +2172,13 @@
     if (Notification.permission !== 'default') return Promise.resolve(Notification.permission);
     try { return Notification.requestPermission().catch(() => 'denied'); } catch { return Promise.resolve('denied'); }
   }
-  function showNativeNotification(title, body) {
+  function showNativeNotification(title, body, tag) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const options = {
       body,
       icon: './icon-192.png',
       badge: './icon-192.png',
-      tag: 'nowdothis-alarm',
-      renotify: true,
+      tag: tag || 'nowdothis-alarm',
     };
     const fallback = () => {
       try { new Notification(title, options); } catch {}
@@ -2155,10 +2196,10 @@
       fallback();
     }
   }
-  function triggerAlarm(title, body) {
+  function triggerAlarm(title, body, tag) {
     playAlarm();
     flashScreen();
-    showNativeNotification(title, body);
+    showNativeNotification(title, body, tag);
   }
   function updateAlarmButton() {
     els.waitAlarm.textContent = alarmEnabled ? 'alarm on' : 'alarm off';
@@ -2204,9 +2245,31 @@
     const s = total % 60;
     return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
   }
+  function scheduleWaitTimeout() {
+    clearTimeout(waitTimeoutId);
+    waitTimeoutId = 0;
+    if (!waiting) return;
+    const check = () => {
+      waitTimeoutId = 0;
+      if (!waiting) return;
+      if (Date.now() >= waitAnchorMs) {
+        updateWaitingUI();
+        return;
+      }
+      waitTimeoutId = setTimeout(check, Math.max(1, waitAnchorMs - Date.now() + 2));
+    };
+    const delay = waitAnchorMs - Date.now();
+    if (delay <= 0) {
+      updateWaitingUI();
+      return;
+    }
+    waitTimeoutId = setTimeout(check, delay + 2);
+  }
   function stopWaiting() {
     clearInterval(waitInterval);
     waitInterval = 0;
+    clearTimeout(waitTimeoutId);
+    waitTimeoutId = 0;
     waiting = false;
     waitAnchorMs = 0;
     if ('waitUntil' in state) delete state.waitUntil;
@@ -2216,13 +2279,14 @@
     if (!waiting) return;
     const remaining = waitAnchorMs - Date.now();
     if (remaining <= 0) {
-      const shouldAlarm = alarmEnabled;
+      const fireAt = waitAnchorMs;
+      const shouldAlarm = alarmEnabled && !(document.hidden && pushArmed);
       const nextTask = currentTask();
       stopWaiting();
       beginFocusTask(nextTask);
       if (shouldAlarm) {
         const message = alarmCopy('start', nextTask.text);
-        triggerAlarm(message.title, message.body);
+        triggerAlarm(message.title, message.body, alarmTag(fireAt));
       }
       return;
     }
@@ -2252,7 +2316,10 @@
     document.body.classList.add('waiting');
     hideUndoToast();
     updateWaitingUI();
-    if (waiting) waitInterval = setInterval(updateWaitingUI, 250);
+    if (waiting) {
+      waitInterval = setInterval(updateWaitingUI, 250);
+      scheduleWaitTimeout();
+    }
   }
   function beginFocusTask(task, restoreAt = 0) {
     stopWaiting();
@@ -2301,7 +2368,7 @@
       beginFocusTask(task);
       if (savedWait && alarmEnabled) {
         const message = alarmCopy('start', task.text);
-        triggerAlarm(message.title, message.body);
+        triggerAlarm(message.title, message.body, alarmTag(savedWait));
       }
       return;
     }

@@ -1,4 +1,4 @@
-const CACHE = 'nowdothis-v8';
+const CACHE = 'nowdothis-v9';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -29,8 +29,7 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       icon: './icon-192.png',
       badge: './icon-192.png',
-      tag: 'nowdothis-alarm',
-      renotify: true,
+      tag: data.tag || 'nowdothis-alarm',
       data: { url: './' },
     });
   })());
