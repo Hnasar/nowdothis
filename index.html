@@ -720,7 +720,15 @@
   // ---- timer ----
   let startedAt = 0, timerId = 0, idleId = 0, goalSec = GOAL;
   function pad(n) { return String(n).padStart(2, '0'); }
-  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+  function fmtClock(date) {
+    return timeFmt.formatToParts(date)
+      .filter((p) => p.type !== 'dayPeriod')
+      .map((p) => p.value)
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
   function renderTimer() {
     const now = Date.now();
     const elapsed = startedAt ? Math.floor((now - startedAt) / 1000) : 0;
@@ -729,7 +737,7 @@
     els.timerFill.classList.toggle('over', elapsed > goalSec);
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
-      els.timerClock.textContent = `${timeFmt.format(now)} / ${timeFmt.format(end)}`;
+      els.timerClock.textContent = `${fmtClock(now)} / ${fmtClock(end)}`;
     } else {
       els.timerClock.textContent = '';
     }
