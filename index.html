@@ -600,21 +600,17 @@
         upward = !upward;
       }
 
-      // format information: ECC L = 01
+      // format information: ECC L = 01, mask 0
       const fbits = formatBits(0b01, mask);
-      const first = [0, 1, 2, 3, 4, 5, 7, 8];
-      for (let i = 0; i < 8; i++) {
-        // bit 14 is top-left of the column/left of the row; bit 0 is the dark module
-        mod[first[i]][8] = ((fbits >>> (14 - i)) & 1) !== 0;      // top-left column 8
-        mod[8][first[i]] = ((fbits >>> (7 - i)) & 1) !== 0;       // top-left row 8
-      }
-      for (let i = 0; i < 8; i++) {
-        mod[8][size - 1 - i] = ((fbits >>> i) & 1) !== 0;         // top-right row 8
-      }
-      for (let i = 0; i < 7; i++) {
-        mod[size - 7 + i][8] = ((fbits >>> (14 - i)) & 1) !== 0;  // bottom-left column 8
-      }
-      mod[size - 8][8] = true;                                    // dark module
+      const bit = (i) => ((fbits >>> i) & 1) !== 0;
+      for (let i = 0; i <= 5; i++) mod[i][8] = bit(i);
+      mod[7][8] = bit(6);
+      mod[8][8] = bit(7);
+      mod[8][7] = bit(8);
+      for (let i = 9; i < 15; i++) mod[8][14 - i] = bit(i);
+      for (let i = 0; i < 8; i++) mod[8][size - 1 - i] = bit(i);
+      for (let i = 8; i < 15; i++) mod[size - 15 + i][8] = bit(i);
+      mod[size - 8][8] = true; // dark module
 
       return { size, modules: mod };
     }
