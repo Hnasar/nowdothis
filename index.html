@@ -322,10 +322,13 @@
   #timer-reset { position: relative; z-index: 2; min-height: 28px; }
   .timer-clock, .timer-mini { cursor: pointer; }
   .timer-mini { display: none; text-align: center; font-variant-numeric: tabular-nums; }
-  .timer.compact { justify-content: center; gap: 0.45rem; }
-  .timer.compact > :not(.timer-mini):not(#timer-alarm) { display: none !important; }
+  .timer.compact { justify-content: center; gap: 0.45rem; flex-wrap: nowrap !important; }
+  .timer.compact > :not(.timer-mini):not(#timer-alarm):not(#timer-reset) { display: none !important; }
   .timer.compact:not(.alarm-on) #timer-alarm { display: none !important; }
   .timer.compact .timer-mini { display: block; }
+  .timer.compact #timer-alarm,
+  .timer.compact .timer-mini,
+  .timer.compact #timer-reset { order: 0 !important; }
   .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .timer-resets { opacity: 0.6; white-space: nowrap; }
   .timer-of { opacity: 0.6; }
