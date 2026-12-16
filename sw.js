@@ -1,9 +1,11 @@
-const CACHE = 'nowdothis-v4';
+const CACHE = 'nowdothis-v5';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(ASSETS.map((asset) => cache.add(asset))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -22,14 +24,24 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    const network = fetch(request, { cache: 'no-cache' }).then((response) => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => {
+          cache.put('./index.html', copy);
+          cache.put('./', copy.clone());
+        });
+      }
+      return response;
+    });
     event.respondWith(
-      fetch(request, { cache: 'no-cache' })
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
-          return response;
-        })
-        .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
+      Promise.race([
+        network,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('offline')), 3000)),
+      ]).catch(async () => {
+        const cache = await caches.open(CACHE);
+        return (await cache.match('./index.html')) || (await cache.match('./')) || network;
+      })
     );
     return;
   }
