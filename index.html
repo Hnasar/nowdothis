@@ -231,6 +231,24 @@
   }
   body.idle .timer { opacity: 0.35; }
 
+  .share-row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    margin-top: 1.5rem;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .share-row button {
+    border: 0;
+    padding: 0.25rem 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .share-row button:hover { background: transparent; color: var(--fg); }
+
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
   .cheat summary { cursor: pointer; width: fit-content; }
   .cheat ul { margin: 0.5rem 0 0; padding-left: 1.1rem; line-height: 1.7; }
@@ -267,6 +285,10 @@
       <span class="hint" id="count"></span>
       <button id="ready" class="primary" type="button">Ready</button>
     </div>
+    <div class="share-row">
+      <button id="share" type="button">share link</button>
+      <span class="hint" id="share-msg" role="status"></span>
+    </div>
   </section>
 
   <section id="focus" class="focus" aria-live="polite">
@@ -297,11 +319,57 @@
     again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
+    share: $('share'), shareMsg: $('share-msg'),
   };
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
   const GOAL = 25 * 60;
   let state = { tasks: [], index: 0 };
+
+  // ---- share links (#l=<deflate-raw base64url>) ----
+  function b64url(bytes) {
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64url(str) {
+    const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  }
+  async function encodeTasks(tasks) {
+    const data = new TextEncoder().encode(JSON.stringify(tasks.map((t) => [t.text, t.minutes])));
+    const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
+  }
+  async function decodeTasks(payload) {
+    const stream = new Blob([unb64url(payload)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const raw = JSON.parse(await new Response(stream).text());
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((e) => Array.isArray(e) && typeof e[0] === 'string')
+      .map(([text, minutes]) => ({ text: text.trim(), minutes: typeof minutes === 'number' && minutes > 0 ? minutes : null }))
+      .filter((t) => t.text);
+  }
+  function shareUrlFor(payload) {
+    return `${location.origin}${location.pathname}#l=${payload}`;
+  }
+  els.share.addEventListener('click', async () => {
+    const tasks = parse(els.input.value);
+    if (!tasks.length) {
+      els.shareMsg.textContent = 'nothing to share';
+      return;
+    }
+    try {
+      const url = shareUrlFor(await encodeTasks(tasks));
+      history.replaceState(null, '', url);
+      let copied = false;
+      try { await navigator.clipboard.writeText(url); copied = true; } catch {}
+      els.shareMsg.textContent = copied ? 'link copied' : 'link is in the address bar';
+      setTimeout(() => { els.shareMsg.textContent = ''; }, 4000);
+    } catch {
+      els.shareMsg.textContent = 'could not create link';
+    }
+  });
 
   // ---- theme ----
   function applyTheme(theme) {
@@ -541,7 +609,21 @@
   });
 
   load();
-  if (!state.tasks.length) renderList();
+  const shared = location.hash.match(/^#l=([A-Za-z0-9_-]+)$/);
+  if (shared) {
+    history.replaceState(null, '', location.pathname);
+    show('list');
+    decodeTasks(shared[1]).then((tasks) => {
+      if (!tasks.length) return;
+      if (!state.tasks.length || confirm(`Open shared list (${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'})?`)) {
+        state = { tasks, index: 0 };
+        save();
+        renderFocus();
+      } else {
+        renderList();
+      }
+    }).catch(() => renderList());
+  } else if (!state.tasks.length) renderList();
   else if (state.index >= state.tasks.length) show('finished');
   else renderFocus();
 })();
