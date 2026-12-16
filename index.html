@@ -229,6 +229,12 @@
     transform: scaleX(1);
   }
   .timer-fill.over { background: var(--muted); }
+  .timer-clock {
+    min-width: 11ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
   body.idle { cursor: none; }
 
   .all-done h1 { font-size: clamp(2.25rem, 9vw, 6.5rem); margin: 0 0 2rem; letter-spacing: -0.03em; }
@@ -286,6 +292,7 @@
     <span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span>
   </button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
+  <span class="timer-clock" id="timer-clock"></span>
 </div>
 
 <main>
@@ -343,6 +350,7 @@
     again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
+    timerClock: $('timer-clock'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), qrWrap: $('qr-wrap'),
   };
   const KEY = 'nowdothis.v1';
@@ -635,11 +643,19 @@
   // ---- timer ----
   let startedAt = 0, timerId = 0, idleId = 0, goalSec = GOAL;
   function pad(n) { return String(n).padStart(2, '0'); }
+  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
   function renderTimer() {
-    const elapsed = startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0;
+    const now = Date.now();
+    const elapsed = startedAt ? Math.floor((now - startedAt) / 1000) : 0;
     els.timerLabel.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
     els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / goalSec)})`;
     els.timerFill.classList.toggle('over', elapsed > goalSec);
+    if (startedAt) {
+      const end = new Date(startedAt + goalSec * 1000);
+      els.timerClock.textContent = `${timeFmt.format(now)} → ${timeFmt.format(end)}`;
+    } else {
+      els.timerClock.textContent = '';
+    }
   }
   function startTimer(minutes) {
     goalSec = Math.round((minutes || 0) * 60) || GOAL;
