@@ -254,14 +254,7 @@
   .done-btn { font-size: clamp(1rem, 2vw, 1.25rem); padding: 0.85rem 2.4rem; }
 
   .meta {
-    position: fixed;
-    bottom: max(0.85rem, env(safe-area-inset-bottom));
-    left: max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-left));
-    font-size: 0.8rem;
-    letter-spacing: 0.12em;
-    color: var(--muted);
-    pointer-events: none;
-    z-index: 20;
+    display: none !important;
   }
 
   /* ---- Thin timer ---- */
@@ -277,7 +270,8 @@
     font-size: 0.75rem;
     letter-spacing: 0.12em;
     color: var(--muted);
-    pointer-events: none;
+    pointer-events: auto;
+    cursor: pointer;
   }
   .timer button {
     pointer-events: auto;
@@ -288,6 +282,13 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
+  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem !important; opacity: 0.55; }
+  #timer-alarm svg { display: block; }
+  #timer-alarm[aria-pressed="true"] { opacity: 1; color: var(--fg); }
+  .timer-mini { display: none; width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
+  .timer.compact { justify-content: center; }
+  .timer.compact > :not(.timer-mini) { display: none !important; }
+  .timer.compact .timer-mini { display: block; }
   .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .timer-resets { opacity: 0.6; white-space: nowrap; }
   .timer-of { opacity: 0.6; }
@@ -529,12 +530,19 @@
 </style>
 </head>
 <body>
-<div class="timer" id="timer" role="timer" hidden>
+<div class="timer" id="timer" role="timer" hidden title="Tap to toggle clock">
+  <button id="timer-alarm" type="button" aria-pressed="false" aria-label="Task alarm off" title="Task alarm off">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="12" cy="13" r="8"></circle>
+      <path d="M12 9v4l2.5 1.8M9 2h6M12 2v3"></path>
+    </svg>
+  </button>
   <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"><span id="timer-goal">00:00</span></span><span class="timer-of" id="timer-total"></span></span>
   <span class="timer-resets" id="timer-resets" hidden></span>
   <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
   <span class="timer-clock" id="timer-clock"></span>
+  <span class="timer-mini" id="timer-mini"></span>
 </div>
 
 <canvas id="celebrate" aria-hidden="true"></canvas>
@@ -634,7 +642,7 @@
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
-    timerGoal: $('timer-goal'),
+    timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
     defaultMin: $('default-min'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
@@ -1157,18 +1165,9 @@
 
   // ---- timer ----
   let startedAt = 0, timerId = 0, idleId = 0, goalSec = defaultMinutes * 60;
-  let waitInterval = 0, waiting = false, waitAnchorMs = 0;
+  let waitInterval = 0, waiting = false, waitAnchorMs = 0, alarmFired = false;
   function pad(n) { return String(n).padStart(2, '0'); }
-  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
   const shortTimeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
-  function fmtClock(date) {
-    return timeFmt.formatToParts(date)
-      .filter((p) => p.type !== 'dayPeriod')
-      .map((p) => p.value)
-      .join('')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
   function runElapsedSeconds(now) {
     return startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
   }
@@ -1191,8 +1190,10 @@
   }
   function renderTimer() {
     const now = Date.now();
+    const nowLabel = timeParts(now).time;
     const elapsed = runElapsedSeconds(now);
     const task = currentTask();
+    els.timerMini.textContent = nowLabel;
     els.timerTotal.textContent = formatTotalMinutes(totalTaskMinutes());
     if (waitAnchorMs) {
       const end = new Date(waitAnchorMs + goalSec * 1000);
@@ -1202,27 +1203,33 @@
       els.timerFill.classList.remove('over');
       els.timerReset.hidden = true;
       els.timerResets.hidden = true;
-      els.timerClock.textContent = `${fmtClock(now)} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
+      els.timerClock.textContent = `${nowLabel} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
       return;
     }
     els.timerLabel.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
     els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / goalSec)})`;
     els.timerFill.classList.toggle('over', elapsed > goalSec);
     // reset is only offered once this run has reached its goal
-    els.timerReset.hidden = elapsed < goalSec;
+    const finished = elapsed >= goalSec;
+    els.timerReset.hidden = !finished;
     els.timerReset.title = `Reset ${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)} timer`;
+    if (startedAt && finished && !alarmFired) {
+      alarmFired = true;
+      if (alarmEnabled) playAlarm();
+    }
     const resets = task.resets || 0;
     els.timerResets.hidden = resets === 0;
     els.timerResets.textContent = resets === 1 ? '1 reset' : `${resets} resets`;
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
       const allEnd = new Date(projectEnd(state.tasks, end.getTime(), state.index + 1));
-      els.timerClock.textContent = `${fmtClock(now)} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
+      els.timerClock.textContent = `${nowLabel} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
     } else {
       els.timerClock.textContent = '';
     }
   }
   function startTimer(task, animate = true) {
+    alarmFired = false;
     goalSec = Math.round((task.minutes || defaultMinutes) * 60);
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.textContent = goalText;
@@ -1584,6 +1591,15 @@
   function updateAlarmButton() {
     els.waitAlarm.textContent = alarmEnabled ? 'alarm on' : 'alarm off';
     els.waitAlarm.setAttribute('aria-pressed', alarmEnabled ? 'true' : 'false');
+    els.timerAlarm.setAttribute('aria-pressed', alarmEnabled ? 'true' : 'false');
+    els.timerAlarm.title = alarmEnabled ? 'Task alarm on' : 'Task alarm off';
+    els.timerAlarm.setAttribute('aria-label', els.timerAlarm.title);
+  }
+  function toggleAlarm() {
+    alarmEnabled = !alarmEnabled;
+    if (alarmEnabled) ensureAudio();
+    try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
+    updateAlarmButton();
   }
   function formatCountdown(ms) {
     const total = Math.max(0, Math.ceil(ms / 1000));
@@ -1688,11 +1704,11 @@
   }
   els.input.addEventListener('input', handleInput);
   els.input.addEventListener('scroll', syncShadowScroll, { passive: true });
-  els.waitAlarm.addEventListener('click', () => {
-    alarmEnabled = !alarmEnabled;
-    if (alarmEnabled) ensureAudio();
-    try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
-    updateAlarmButton();
+  els.waitAlarm.addEventListener('click', toggleAlarm);
+  els.timerAlarm.addEventListener('click', toggleAlarm);
+  els.timer.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    els.timer.classList.toggle('compact');
   });
   els.waitNow.addEventListener('click', () => {
     if (!waiting) return;
