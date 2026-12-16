@@ -381,8 +381,6 @@
     } catch {}
   }
 
-  let shuffling = false;
-
   function show(name) {
     for (const [key, el] of [['list', els.list], ['focus', els.focus], ['finished', els.finished]]) {
       el.classList.toggle('active', key === name);
@@ -425,18 +423,12 @@
       show('finished');
       return;
     }
-    if (shuffling) {
-      // animate the task we just finished, then move on
-      shuffling = false;
-      els.focus.classList.add('celebrating');
-      els.done.blur();
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setTimeout(renderFocus, reduced ? 80 : 360);
-      return;
-    }
+    clearTimeout(shuffleId);
     const task = currentTask().text;
-    els.taskText.textContent = task;
     els.focus.classList.remove('celebrating');
+    // force a reflow so re-adding the class restarts the strike animation on the new task
+    void els.focus.offsetWidth;
+    els.taskText.textContent = task;
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     // scale the type down for long tasks
     const len = task.length;
@@ -455,23 +447,56 @@
     save();
     renderFocus();
   });
+  let shuffleId = 0;
+  let finishingId = 0;
+
+  function celebrateThen(fn) {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    clearTimeout(shuffleId);
+    els.focus.classList.remove('celebrating');
+    void els.focus.offsetWidth;
+    els.focus.classList.add('celebrating');
+    els.done.blur();
+    shuffleId = setTimeout(() => {
+      els.focus.classList.remove('celebrating');
+      fn();
+    }, reduced ? 80 : 360);
+  }
+
   els.done.addEventListener('click', () => {
-    if (shuffling) return;
     if (state.index + 1 > state.tasks.length) return;
     if (state.index + 1 === state.tasks.length) {
-      // last task: regenerate so the final task gets its strike too
+      // last task: let the strike finish, then show the finished screen
+      if (finishingId) return;
+      const lastIndex = state.index;
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      els.focus.classList.remove('celebrating');
+      void els.focus.offsetWidth;
       els.focus.classList.add('celebrating');
       els.done.blur();
-      state.index++;
+      clearTimeout(shuffleId);
+      finishingId = setTimeout(() => {
+        finishingId = 0;
+        els.focus.classList.remove('celebrating');
+        stopTimer();
+        show('finished');
+      }, reduced ? 80 : 360);
+      state.index = lastIndex + 1;
       save();
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setTimeout(() => { els.focus.classList.remove('celebrating'); stopTimer(); show('finished'); }, reduced ? 80 : 360);
       return;
     }
-    shuffling = true;
     state.index++;
     save();
-    renderFocus();
+    clearTimeout(finishingId);
+    finishingId = 0;
+    celebrateThen(() => {
+      if (state.index >= state.tasks.length) {
+        stopTimer();
+        show('finished');
+      } else {
+        renderFocus();
+      }
+    });
   });
   els.edit.addEventListener('click', renderList);
   els.again.addEventListener('click', () => {
@@ -495,6 +520,9 @@
       els.done.click();
     } else if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
+      clearTimeout(shuffleId);
+      clearTimeout(finishingId);
+      finishingId = 0;
       if (state.index > 0) {
         state.index--;
         save();
