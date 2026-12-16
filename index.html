@@ -319,8 +319,25 @@
   body.focus-mode .corner { left: auto; right: clamp(0.75rem, 3vw, 1.25rem); }
 
   .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
-  .cheat summary { cursor: pointer; width: fit-content; }
-  .cheat ul { margin: 0.5rem 0 0; padding-left: 1.1rem; line-height: 1.7; }
+  .cheat summary {
+    list-style: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.85rem;
+    line-height: 1;
+    user-select: none;
+    transition: border-color 120ms ease, color 120ms ease;
+  }
+  .cheat summary::-webkit-details-marker { display: none; }
+  .cheat summary:hover, .cheat[open] summary { border-color: var(--fg); color: var(--fg); }
+  .cheat summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .cheat ul { list-style: none; margin: 0.75rem 0 0; padding: 0; line-height: 1.8; }
   .cheat code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
@@ -345,12 +362,12 @@
     <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="true"
       placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     <details class="cheat" id="cheat">
-      <summary>syntax &amp; shortcuts</summary>
+      <summary aria-label="Syntax and shortcuts" title="Syntax &amp; shortcuts">?</summary>
       <ul>
         <li><code>foo - 30min</code>, <code>foo (1.5h)</code> — duration at the end sets the timer</li>
         <li><code>- bar</code>, <code>* bar</code>, <code>[ ] bar</code> — list bullets are stripped</li>
         <li><code>[x] bar - 35 min</code> — done tasks keep how long they took</li>
-        <li><code>⌘↵</code> — ready</li>
+        <li><code id="ready-key">⌘↵</code> — ready</li>
         <li><code>↵</code> — done · <code>⌫</code> — undo · <code>esc</code> — edit</li>
       </ul>
     </details>
@@ -403,6 +420,8 @@
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
   };
+  const isMac = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
+  if (!isMac) $('ready-key').textContent = 'Ctrl+Enter';
   const KEY = 'nowdothis.v1';
   const THEME_KEY = 'nowdothis.theme';
   const CELEBRATE_KEY = 'nowdothis.celebrate';
