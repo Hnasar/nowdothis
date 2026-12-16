@@ -541,7 +541,7 @@
   <span class="timer-resets" id="timer-resets" hidden></span>
   <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
-  <span class="timer-clock" id="timer-clock"></span>
+  <span class="timer-clock" id="timer-clock"><span id="timer-now"></span><span class="timer-of" id="timer-end"></span><span class="timer-of" id="timer-all-end"></span></span>
   <span class="timer-mini" id="timer-mini"></span>
 </div>
 
@@ -643,6 +643,7 @@
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
     timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'),
+    timerNow: $('timer-now'), timerEnd: $('timer-end'), timerAllEnd: $('timer-all-end'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
     defaultMin: $('default-min'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
@@ -1204,7 +1205,9 @@
       els.timerFill.classList.remove('over');
       els.timerReset.hidden = true;
       els.timerResets.hidden = true;
-      els.timerClock.textContent = `${nowLabel} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
+      els.timerNow.textContent = nowLabel;
+      els.timerEnd.textContent = shortTimeFmt.format(end);
+      els.timerAllEnd.textContent = shortTimeFmt.format(allEnd);
       return;
     }
     els.timerLabel.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
@@ -1224,9 +1227,13 @@
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
       const allEnd = new Date(projectEnd(state.tasks, end.getTime(), state.index + 1));
-      els.timerClock.textContent = `${nowLabel} / ${shortTimeFmt.format(end)} / ${shortTimeFmt.format(allEnd)}`;
+      els.timerNow.textContent = nowLabel;
+      els.timerEnd.textContent = shortTimeFmt.format(end);
+      els.timerAllEnd.textContent = shortTimeFmt.format(allEnd);
     } else {
-      els.timerClock.textContent = '';
+      els.timerNow.textContent = '';
+      els.timerEnd.textContent = '';
+      els.timerAllEnd.textContent = '';
     }
   }
   function startTimer(task, animate = true) {
