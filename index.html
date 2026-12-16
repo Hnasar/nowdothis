@@ -291,10 +291,11 @@
   #timer-alarm .tomato-hands,
   #timer-alarm .tomato-slash { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #timer-alarm .tomato-hands { stroke-width: 1.6; }
-  #timer-alarm[aria-pressed="true"] { opacity: 1; color: #e5533d; }
-  #timer-alarm[aria-pressed="true"] .tomato-body { fill: currentColor; fill-opacity: 0.95; stroke: currentColor; }
-  #timer-alarm[aria-pressed="true"] .tomato-hands { stroke: var(--bg); stroke-width: 1.8; }
+  #timer-alarm[aria-pressed="true"] { opacity: 1; }
   #timer-alarm[aria-pressed="true"] .tomato-slash { display: none; }
+  #timer-alarm.ringing { color: #e5533d; opacity: 1; }
+  #timer-alarm.ringing .tomato-body { fill: currentColor; fill-opacity: 0.95; stroke: currentColor; }
+  #timer-alarm.ringing .tomato-hands { stroke: var(--bg); stroke-width: 1.8; }
   #timer-alarm.ringing svg { animation: tomato-ring 0.6s ease 1; }
   @keyframes tomato-ring {
     0%, 100% { transform: rotate(0deg); }
