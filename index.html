@@ -217,6 +217,7 @@
   .timer-of { opacity: 0.6; }
   .timer-of::before { content: " / "; }
   .timer-of:empty { display: none; }
+  .timer-of::before { content: " / "; }
   .timer-track {
     flex: 1;
     height: 2px;
@@ -377,7 +378,7 @@
 </head>
 <body>
 <div class="timer" id="timer" role="timer" hidden>
-  <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span></span>
+  <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span><span class="timer-of" id="timer-total"></span></span>
   <span class="timer-resets" id="timer-resets" hidden></span>
   <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
@@ -446,7 +447,7 @@
     again: $('again'), meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
-    timerClock: $('timer-clock'), timerResets: $('timer-resets'),
+    timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
   };
@@ -824,10 +825,25 @@
   function taskElapsedSeconds(task, now) {
     return (task.accumulatedSeconds || 0) + runElapsedSeconds(now);
   }
+  function totalTaskMinutes() {
+    const mins = state.tasks.reduce((sum, t) => {
+      if (t && t.done && typeof t.actualSeconds === 'number') return sum + t.actualSeconds / 60;
+      return sum + ((t && t.minutes) || GOAL / 60);
+    }, 0);
+    return Math.round(mins);
+  }
+  function formatTotalMinutes(mins) {
+    if (mins >= 60) {
+      const h = Math.floor(mins / 60), m = mins % 60;
+      return m ? `${h}h ${m}m` : `${h}h`;
+    }
+    return `${mins}m`;
+  }
   function renderTimer() {
     const now = Date.now();
     const elapsed = runElapsedSeconds(now);
     const task = currentTask();
+    els.timerTotal.textContent = formatTotalMinutes(totalTaskMinutes());
     els.timerLabel.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
     els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / goalSec)})`;
     els.timerFill.classList.toggle('over', elapsed > goalSec);
