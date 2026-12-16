@@ -1353,6 +1353,8 @@
     els.timerReset.title = `Reset ${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)} timer`;
     if (startedAt && finished && !alarmFired) {
       alarmFired = true;
+      state.alarmFired = true;
+      save();
       if (alarmEnabled) triggerAlarm("Time's up", `${task.text} — expected time reached`);
     }
     const resets = task.resets || 0;
@@ -1370,8 +1372,9 @@
       els.timerAllEnd.textContent = '';
     }
   }
-  function startTimer(task, animate = true) {
-    alarmFired = false;
+  function startTimer(task, animate = true, restoreAt = 0) {
+    const restoring = restoreAt > 0;
+    alarmFired = restoring ? !!state.alarmFired : false;
     goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.textContent = goalText;
@@ -1383,7 +1386,11 @@
         el.classList.add(cls);
       }
     }
-    startedAt = Date.now();
+    startedAt = restoring ? restoreAt : Date.now();
+    state.timerStartedAt = startedAt;
+    state.waitUntil = null;
+    state.alarmFired = alarmFired || false;
+    save();
     renderTimer();
     clearInterval(timerId);
     timerId = setInterval(renderTimer, 1000);
@@ -1392,10 +1399,14 @@
     clearInterval(timerId);
     timerId = 0;
     startedAt = 0;
+    if ('timerStartedAt' in state) delete state.timerStartedAt;
+    if ('alarmFired' in state) delete state.alarmFired;
+    alarmFired = false;
   }
   function stopTimer() {
     freezeTimer();
     stopWaiting();
+    save();
     els.timer.hidden = true;
     document.body.classList.remove('idle');
   }
@@ -1638,6 +1649,17 @@
       // migrate lists saved before completion tracking
       for (let i = 0; i < index; i++) if (!tasks[i].done) tasks[i].done = true;
       state = { tasks, index };
+      if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
+      if (typeof raw.waitUntil === 'number' && raw.waitUntil > 0) state.waitUntil = raw.waitUntil;
+      if (raw.alarmFired) state.alarmFired = true;
+      if (state.timerStartedAt || state.waitUntil) {
+        let savedAlarm = false;
+        try { savedAlarm = localStorage.getItem(ALARM_KEY) === '1'; } catch {}
+        if (savedAlarm) {
+          alarmEnabled = true;
+          updateAlarmButton();
+        }
+      }
     } catch {}
   }
 
@@ -1839,6 +1861,7 @@
     waitInterval = 0;
     waiting = false;
     waitAnchorMs = 0;
+    if ('waitUntil' in state) delete state.waitUntil;
     document.body.classList.remove('waiting');
   }
   function updateWaitingUI() {
@@ -1860,6 +1883,9 @@
     stopWaiting();
     waiting = true;
     waitAnchorMs = anchor;
+    state.waitUntil = anchor;
+    state.alarmFired = false;
+    save();
     goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
     els.timerGoal.textContent = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.classList.remove('flash');
@@ -1876,7 +1902,7 @@
     updateWaitingUI();
     if (waiting) waitInterval = setInterval(updateWaitingUI, 250);
   }
-  function beginFocusTask(task) {
+  function beginFocusTask(task, restoreAt = 0) {
     stopWaiting();
     els.task.hidden = false;
     els.waitCountdown.hidden = true;
@@ -1891,7 +1917,7 @@
     els.task.dataset.size = len > 80 ? 'long' : len > 40 ? 'medium' : 'short';
     show('focus');
     fitTaskFont();
-    startTimer(task);
+    startTimer(task, !restoreAt, restoreAt);
     if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.done.focus();
   }
   function renderFocus() {
@@ -1906,12 +1932,20 @@
     const task = currentTask();
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     show('focus');
+    if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
+      beginFocusTask(task, state.timerStartedAt);
+      return;
+    }
+    const savedWait = typeof state.waitUntil === 'number' && state.waitUntil > 0 ? state.waitUntil : 0;
     if (task.start != null && !task.skipWait) {
-      const anchor = anchorMsFor(task.start);
+      const anchor = savedWait || anchorMsFor(task.start);
       if (Date.now() < anchor) {
         startWaiting(task, anchor);
         return;
       }
+      beginFocusTask(task);
+      if (savedWait && alarmEnabled) triggerAlarm('Time to start', task.text);
+      return;
     }
     beginFocusTask(task);
   }
