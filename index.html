@@ -198,6 +198,8 @@
     font-variant-numeric: tabular-nums;
   }
   .timer button:hover { background: transparent; color: var(--fg); }
+  .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .timer-resets { opacity: 0.6; white-space: nowrap; }
   .timer-of { opacity: 0.6; }
   .timer-of::before { content: " / "; }
   .timer-of:empty { display: none; }
@@ -318,9 +320,9 @@
 </head>
 <body>
 <div class="timer" id="timer" role="timer" hidden>
-  <button id="timer-reset" type="button" title="Restart timer" aria-label="Restart timer">
-    <span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span>
-  </button>
+  <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"></span></span>
+  <span class="timer-resets" id="timer-resets" hidden></span>
+  <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
   <span class="timer-clock" id="timer-clock"></span>
 </div>
@@ -334,7 +336,8 @@
       <summary>syntax &amp; shortcuts</summary>
       <ul>
         <li><code>foo - 30min</code>, <code>foo (1.5h)</code> — duration at the end sets the timer</li>
-        <li><code>- bar</code>, <code>* bar</code>, <code>[ ] bar</code>, <code>[x] bar</code> — list bullets are stripped</li>
+        <li><code>- bar</code>, <code>* bar</code>, <code>[ ] bar</code> — list bullets are stripped</li>
+        <li><code>[x] bar - 35 min</code> — done tasks keep how long they took</li>
         <li><code>⌘↵</code> — ready</li>
         <li><code>↵</code> — done · <code>⌫</code> — undo · <code>esc</code> — edit</li>
       </ul>
@@ -384,7 +387,7 @@
     again: $('again'), meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
-    timerClock: $('timer-clock'),
+    timerClock: $('timer-clock'), timerResets: $('timer-resets'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'), editCorner: $('edit-corner'),
   };
@@ -404,7 +407,7 @@
     return Uint8Array.from(bin, (c) => c.charCodeAt(0));
   }
   async function encodeTasks(tasks) {
-    const data = new TextEncoder().encode(JSON.stringify(tasks.map((t) => [t.text, t.minutes])));
+    const data = new TextEncoder().encode(JSON.stringify(tasks.map((t) => [t.text, t.minutes, t.done ? 1 : 0])));
     const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
     return b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
   }
@@ -414,7 +417,11 @@
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((e) => Array.isArray(e) && typeof e[0] === 'string')
-      .map(([text, minutes]) => ({ text: text.trim(), minutes: typeof minutes === 'number' && minutes > 0 ? minutes : null }))
+      .map(([text, minutes, done]) => ({
+        text: text.trim(),
+        minutes: typeof minutes === 'number' && minutes > 0 ? minutes : null,
+        ...(done ? { done: true } : {}),
+      }))
       .filter((t) => t.text);
   }
   function shareUrlFor(payload) {
@@ -656,7 +663,6 @@
     }
     try {
       const url = shareUrlFor(await encodeTasks(tasks));
-      history.replaceState(null, '', url);
       els.shareUrl.value = url;
       const ok = renderQr(url, els.qr);
       if (ok) els.qr.style.visibility = 'visible';
@@ -727,12 +733,25 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
+  function runElapsedSeconds(now) {
+    return startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
+  }
+  function taskElapsedSeconds(task, now) {
+    return (task.accumulatedSeconds || 0) + runElapsedSeconds(now);
+  }
   function renderTimer() {
     const now = Date.now();
-    const elapsed = startedAt ? Math.floor((now - startedAt) / 1000) : 0;
+    const elapsed = runElapsedSeconds(now);
+    const task = currentTask();
     els.timerLabel.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
     els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / goalSec)})`;
     els.timerFill.classList.toggle('over', elapsed > goalSec);
+    // reset is only offered once this run has reached its goal
+    els.timerReset.hidden = elapsed < goalSec;
+    els.timerReset.title = `Reset ${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)} timer`;
+    const resets = task.resets || 0;
+    els.timerResets.hidden = resets === 0;
+    els.timerResets.textContent = resets === 1 ? '1 reset' : `${resets} resets`;
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
       els.timerClock.textContent = `${fmtClock(now)} / ${fmtClock(end)}`;
@@ -740,20 +759,22 @@
       els.timerClock.textContent = '';
     }
   }
-  function startTimer(minutes) {
-    goalSec = Math.round((minutes || 0) * 60) || GOAL;
+  function startTimer(task) {
+    goalSec = Math.round((task.minutes || 0) * 60) || GOAL;
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerOf.textContent = goalText;
-    els.timerReset.title = `Restart ${goalText} timer`;
     startedAt = Date.now();
     renderTimer();
     clearInterval(timerId);
     timerId = setInterval(renderTimer, 1000);
   }
-  function stopTimer() {
+  function freezeTimer() {
     clearInterval(timerId);
     timerId = 0;
     startedAt = 0;
+  }
+  function stopTimer() {
+    freezeTimer();
     els.timer.hidden = true;
     document.body.classList.remove('idle');
   }
@@ -762,7 +783,15 @@
     clearTimeout(idleId);
     idleId = setTimeout(() => document.body.classList.add('idle'), 4000);
   }
-  els.timerReset.addEventListener('click', () => startTimer());
+  els.timerReset.addEventListener('click', () => {
+    const task = currentTask();
+    const now = Date.now();
+    if (!startedAt || runElapsedSeconds(now) < goalSec) return;
+    task.accumulatedSeconds = taskElapsedSeconds(task, now);
+    task.resets = (task.resets || 0) + 1;
+    save();
+    startTimer(task);
+  });
   document.addEventListener('pointermove', wake, { passive: true });
   document.addEventListener('pointerdown', wake, { passive: true });
   document.addEventListener('keydown', wake, { passive: true });
@@ -777,10 +806,17 @@
   }
 
   function parseLine(line) {
-    let text = line.trim().replace(/^(?:(?:[-*•]|\[[ xX]?\])\s*)+/, '');
+    let text = line.trim();
+    let done = false;
+    for (;;) {
+      const m = text.match(/^(?:[-*•]\s*|\[([ xX]?)\]\s*)/);
+      if (!m) break;
+      if (m[1] && /x/i.test(m[1])) done = true;
+      text = text.slice(m[0].length);
+    }
     const dur = parseDuration(text);
     if (dur && dur.rest) text = dur.rest;
-    return { text, minutes: dur ? dur.minutes : null };
+    return { text, minutes: dur ? dur.minutes : null, ...(done ? { done: true } : {}) };
   }
 
   function parse(text) {
@@ -797,18 +833,23 @@
       if (!raw || !Array.isArray(raw.tasks)) return;
       const tasks = raw.tasks
         .map((t) => {
-          if (typeof t === 'string') {
-            const parsed = parseLine(t);
-            return parsed;
-          }
+          if (typeof t === 'string') return parseLine(t);
           if (t && typeof t === 'object' && typeof t.text === 'string') {
             const parsed = parseLine(t.text);
-            return { text: parsed.text, minutes: t.minutes || parsed.minutes };
+            const out = { text: parsed.text, minutes: t.minutes ?? parsed.minutes };
+            if (t.done || parsed.done) {
+              out.done = true;
+              out.actualSeconds = typeof t.actualSeconds === 'number' ? t.actualSeconds : null;
+            }
+            return out;
           }
           return null;
         })
         .filter((t) => t && t.text);
-      state = { tasks, index: Math.min(Math.max(0, raw.index | 0), tasks.length) };
+      const index = Math.min(Math.max(0, raw.index | 0), tasks.length);
+      // migrate lists saved before completion tracking
+      for (let i = 0; i < index; i++) if (!tasks[i].done) tasks[i].done = true;
+      state = { tasks, index };
     } catch {}
   }
 
@@ -822,20 +863,28 @@
     if (name === 'focus') closeSharePopover();
     if (name !== 'focus') {
       stopTimer();
-    } else if (!timerId) {
+    } else {
       els.timer.hidden = false;
-      startTimer(currentTask().minutes);
       wake();
     }
   }
 
   function currentTask() {
     const t = state.tasks[state.index];
-    return typeof t === 'string' ? { text: t, minutes: null } : t;
+    if (typeof t === 'string') {
+      const converted = parseLine(t);
+      state.tasks[state.index] = converted;
+      return converted;
+    }
+    return t;
   }
 
   function taskLine(t) {
     if (typeof t === 'string') return t;
+    if (t.done) {
+      const mins = t.actualSeconds != null ? Math.max(1, Math.round(t.actualSeconds / 60)) : t.minutes;
+      return mins ? `[x] ${t.text} - ${mins} min` : `[x] ${t.text}`;
+    }
     if (!t.minutes) return t.text;
     const m = t.minutes;
     const dur = m >= 60
@@ -845,8 +894,7 @@
   }
 
   function renderList() {
-    const remaining = state.index > 0 ? state.tasks.slice(state.index) : state.tasks;
-    els.input.value = (remaining.length ? remaining : state.tasks).map(taskLine).join('\n');
+    els.input.value = state.tasks.map(taskLine).join('\n');
     updateCount();
     show('list');
     els.input.focus();
@@ -875,16 +923,22 @@
     else if (len > 40) els.task.style.fontSize = 'clamp(2rem, 6.5vw, 4.5rem)';
     else els.task.style.fontSize = '';
     show('focus');
+    startTimer(currentTask());
     els.done.focus();
   }
 
   els.input.addEventListener('input', updateCount);
   els.ready.addEventListener('click', () => {
-    state.tasks = parse(els.input.value);
-    state.index = 0;
-    if (!state.tasks.length) { els.input.focus(); return; }
+    const tasks = parse(els.input.value);
+    if (!tasks.length) { els.input.focus(); return; }
+    state.tasks = tasks.map((t) => t.done && t.actualSeconds == null
+      ? { ...t, actualSeconds: t.minutes ? Math.round(t.minutes * 60) : null }
+      : t);
+    const next = state.tasks.findIndex((t) => !t.done);
+    state.index = next === -1 ? state.tasks.length : next;
     save();
-    renderFocus();
+    if (state.index >= state.tasks.length) show('finished');
+    else renderFocus();
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const STRIKE_MS = 360;
@@ -915,14 +969,24 @@
     els.focus.classList.add('quick');
   }
 
+  function completeCurrentTask() {
+    const task = currentTask();
+    const now = Date.now();
+    task.accumulatedSeconds = taskElapsedSeconds(task, now);
+    task.actualSeconds = task.accumulatedSeconds;
+    task.done = true;
+    freezeTimer();
+    state.index++;
+    save();
+  }
+
   els.done.addEventListener('click', () => {
     if (!els.focus.classList.contains('active')) return;
     if (state.index >= state.tasks.length) return;
     const now = performance.now();
     const rapid = now - lastDoneAt < STRIKE_MS || shuffleId !== 0;
     lastDoneAt = now;
-    state.index++;
-    save();
+    completeCurrentTask();
     els.done.blur();
     if (rapid) {
       // clicking again before the strike finishes: jump straight to the next task
@@ -975,8 +1039,15 @@
       lastDoneAt = 0;
       if (state.index > 0) {
         state.index--;
+        const task = currentTask();
+        if (task.done) {
+          delete task.done;
+          delete task.actualSeconds;
+          delete task.accumulatedSeconds;
+          delete task.resets;
+        }
         save();
-        stopTimer();
+        freezeTimer();
         renderFocus();
       }
     } else if (e.key === 'Escape') {
@@ -992,9 +1063,11 @@
     decodeTasks(shared[1]).then((tasks) => {
       if (!tasks.length) return;
       if (!state.tasks.length || confirm(`Open shared list (${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'})?`)) {
-        state = { tasks, index: 0 };
+        const next = tasks.findIndex((t) => !t.done);
+        state = { tasks, index: next === -1 ? tasks.length : next };
         save();
-        renderFocus();
+        if (state.index >= state.tasks.length) show('finished');
+        else renderFocus();
       } else {
         renderList();
       }
