@@ -906,6 +906,8 @@
     }
     els.defaultMin.value = defaultMinutes;
   });
+  els.defaultMin.addEventListener('focus', () => els.defaultMin.select());
+  els.defaultMin.addEventListener('click', () => els.defaultMin.select());
   els.notifyShow.checked = notifyTaskName;
   els.notifyShow.addEventListener('change', () => {
     notifyTaskName = els.notifyShow.checked;
