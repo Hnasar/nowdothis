@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>now do this</title>
+<meta name="description" content="One thing at a time.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23000'/><rect x='30' y='30' width='40' height='40' fill='%23fff'/></svg>">
+<style>
+  :root {
+    --bg: #000;
+    --fg: #fff;
+    --muted: #8a8a8a;
+    --line: #262626;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #fafafa;
+      --fg: #0a0a0a;
+      --muted: #6b6b6b;
+      --line: #e2e2e2;
+      color-scheme: light;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(1.5rem, 5vw, 4rem);
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    width: 100%;
+    max-width: 72rem;
+    margin: 0 auto;
+  }
+
+  section { display: none; width: 100%; }
+  section.active { display: flex; flex-direction: column; align-items: center; }
+  section.active.focus { flex: 1; justify-content: center; }
+
+  /* ---- List mode ---- */
+  .label {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    align-self: flex-start;
+    margin: 0 0 1rem;
+    width: 100%;
+  }
+  textarea {
+    width: 100%;
+    min-height: min(18rem, 46dvh);
+    resize: none;
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    padding: 1.25rem;
+    font: inherit;
+    font-size: clamp(1.15rem, 2.4vw, 1.6rem);
+    line-height: 1.5;
+    outline: none;
+    transition: border-color 120ms ease;
+  }
+  textarea::placeholder { color: var(--muted); }
+  textarea:focus { border-color: var(--fg); }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 1.25rem;
+  }
+  .hint { color: var(--muted); font-size: 0.9rem; }
+  button {
+    font: inherit;
+    cursor: pointer;
+    color: var(--fg);
+    background: transparent;
+    border: 1px solid var(--fg);
+    border-radius: 999px;
+    padding: 0.7rem 1.6rem;
+    transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+  }
+  button:hover { background: var(--fg); color: var(--bg); }
+  button:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+  button.primary { font-weight: 600; }
+
+  /* ---- Focus mode ---- */
+  .focus {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    gap: clamp(2rem, 8vh, 4.5rem);
+  }
+  #task {
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    font-size: clamp(2.25rem, 9vw, 6.5rem);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    max-width: 22ch;
+  }
+  .done-btn { font-size: clamp(1rem, 2vw, 1.25rem); padding: 0.85rem 2.4rem; }
+
+  .meta {
+    position: fixed;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 clamp(1rem, 4vw, 2rem);
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .meta button {
+    pointer-events: auto;
+    border: 0;
+    padding: 0.25rem 0.5rem;
+    font-size: inherit;
+    letter-spacing: inherit;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .meta button:hover { background: transparent; color: var(--fg); }
+
+  .all-done h1 { font-size: clamp(2.25rem, 9vw, 6.5rem); margin: 0 0 2rem; letter-spacing: -0.03em; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section id="list" aria-label="Task list">
+    <p class="label">Now do this</p>
+    <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="true"
+      placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
+    <div class="actions">
+      <span class="hint" id="count"></span>
+      <button id="ready" class="primary" type="button">Ready</button>
+    </div>
+  </section>
+
+  <section id="focus" class="focus" aria-live="polite">
+    <h1 id="task"></h1>
+    <button id="done" class="done-btn" type="button">done</button>
+  </section>
+
+  <section id="finished" class="all-done" aria-live="polite">
+    <h1>All done.</h1>
+    <button id="again" type="button">new list</button>
+  </section>
+</main>
+
+<footer class="meta" id="meta" hidden>
+  <span id="progress"></span>
+  <button id="edit" type="button">edit</button>
+</footer>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    list: $('list'), focus: $('focus'), finished: $('finished'),
+    input: $('input'), ready: $('ready'), task: $('task'), done: $('done'),
+    again: $('again'), meta: $('meta'), progress: $('progress'), edit: $('edit'),
+    count: $('count'),
+  };
+  const KEY = 'nowdothis.v1';
+  let state = { tasks: [], index: 0 };
+
+  function parse(text) {
+    return text.split('\n').map((l) => l.trim()).filter(Boolean);
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  }
+
+  function load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (raw && Array.isArray(raw.tasks)) state = { tasks: raw.tasks, index: Math.max(0, raw.index | 0) };
+    } catch {}
+  }
+
+  function show(name) {
+    for (const [key, el] of [['list', els.list], ['focus', els.focus], ['finished', els.finished]]) {
+      el.classList.toggle('active', key === name);
+      if (key === 'focus') el.classList.toggle('focus', key === name);
+    }
+    els.meta.hidden = name !== 'focus';
+  }
+
+  function renderList() {
+    const remaining = state.index > 0 ? state.tasks.slice(state.index) : state.tasks;
+    els.input.value = (remaining.length ? remaining : state.tasks).join('\n');
+    updateCount();
+    show('list');
+    els.input.focus();
+  }
+
+  function updateCount() {
+    const n = parse(els.input.value).length;
+    els.count.textContent = n ? `${n} ${n === 1 ? 'task' : 'tasks'}` : '';
+  }
+
+  function renderFocus() {
+    if (state.index >= state.tasks.length) {
+      show('finished');
+      return;
+    }
+    const task = state.tasks[state.index];
+    els.task.textContent = task;
+    els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
+    // scale the type down for long tasks
+    const len = task.length;
+    if (len > 80) els.task.style.fontSize = 'clamp(1.6rem, 5vw, 3.5rem)';
+    else if (len > 40) els.task.style.fontSize = 'clamp(2rem, 6.5vw, 4.5rem)';
+    else els.task.style.fontSize = '';
+    show('focus');
+    els.done.focus();
+  }
+
+  els.input.addEventListener('input', updateCount);
+  els.ready.addEventListener('click', () => {
+    state.tasks = parse(els.input.value);
+    state.index = 0;
+    if (!state.tasks.length) { els.input.focus(); return; }
+    save();
+    renderFocus();
+  });
+  els.done.addEventListener('click', () => {
+    state.index++;
+    save();
+    renderFocus();
+  });
+  els.edit.addEventListener('click', renderList);
+  els.again.addEventListener('click', () => {
+    state = { tasks: [], index: 0 };
+    save();
+    renderList();
+  });
+
+  // keyboard: Enter (not while typing in textarea) advances, Escape edits
+  document.addEventListener('keydown', (e) => {
+    if (e.target === els.input) return;
+    if (els.focus.classList.contains('active') && e.key === 'Enter') {
+      e.preventDefault();
+      els.done.click();
+    } else if (els.focus.classList.contains('active') && e.key === 'Escape') {
+      els.edit.click();
+    }
+  });
+
+  load();
+  if (!state.tasks.length) renderList();
+  else if (state.index >= state.tasks.length) show('finished');
+  else renderFocus();
+})();
+</script>
+</body>
+</html>
