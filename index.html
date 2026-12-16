@@ -1938,7 +1938,16 @@
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && els.list.classList.contains('active')) {
         e.preventDefault();
         els.ready.click();
+      } else if (e.key === 'Escape' && els.list.classList.contains('active')) {
+        e.preventDefault();
+        els.ready.click();
       }
+      return;
+    }
+    if (!els.list.classList.contains('active') && !els.focus.classList.contains('active')) return;
+    if (els.list.classList.contains('active') && e.key === 'Escape') {
+      e.preventDefault();
+      els.ready.click();
       return;
     }
     if (!els.focus.classList.contains('active')) return;
