@@ -450,7 +450,7 @@
     transition: max-width 180ms ease, opacity 150ms ease, transform 180ms ease, visibility 0s linear 180ms;
   }
   .corner.open .corner-actions {
-    max-width: 12rem;
+    max-width: 16rem;
     opacity: 1;
     visibility: visible;
     transform: none;
@@ -470,17 +470,23 @@
     white-space: nowrap;
   }
   #corner-toggle {
-    font-size: 1.05rem;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: 0.08em;
-    padding: 0.4rem 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.15rem;
+    height: 2rem;
+    padding: 0;
     border: 1px solid var(--line);
     border-radius: 999px;
     color: var(--muted);
     transition: color 160ms ease, border-color 160ms ease;
   }
+  #corner-toggle svg { display: block; }
+  #corner-toggle .icon-more { fill: currentColor; }
+  #corner-toggle .icon-close { display: none; }
   .corner.open #corner-toggle { color: var(--fg); border-color: var(--fg); }
+  .corner.open #corner-toggle .icon-more { display: none; }
+  .corner.open #corner-toggle .icon-close { display: block; }
   .popover {
     position: absolute;
     right: 0;
@@ -536,6 +542,8 @@
   }
   .popover .hint { margin-top: 0.6rem; display: block; font-size: 0.8rem; }
   .popover .note { margin: -0.4rem 0 0.8rem; font-size: 0.75rem; line-height: 1.5; }
+  .settings-panel .default-row { margin-bottom: 0.2rem; }
+  .settings-panel .switch-row { margin-top: 0.85rem; }
   .popover-sep { height: 1px; background: var(--line); margin: 0.9rem 0; }
   #scan-wrap { margin-top: 0.6rem; }
   #scan-video {
@@ -620,8 +628,8 @@
   .tool table { border-collapse: collapse; width: 100%; line-height: 1.8; }
   .tool td { border: 0; padding: 0 0.75rem 0 0; vertical-align: top; text-align: left; }
   .tool .shortcuts { margin: 0.6rem 0 0; white-space: nowrap; overflow-x: auto; line-height: 1.8; }
-  .tool .default-row { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
-  .tool .default-row input {
+  .settings-panel .default-row { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+  .settings-panel .default-row input {
     width: 3.8rem;
     background: transparent;
     color: var(--fg);
@@ -635,8 +643,8 @@
     -webkit-user-select: text;
     outline: none;
   }
-  .tool .default-row input:focus { border-color: var(--fg); }
-  .tool .switch-row {
+  .settings-panel .default-row input:focus { border-color: var(--fg); }
+  .settings-panel .switch-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -644,8 +652,8 @@
     margin-top: 0.85rem;
     cursor: pointer;
   }
-  .tool .switch-row input { position: absolute; opacity: 0; pointer-events: none; }
-  .tool .switch {
+  .settings-panel .switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+  .settings-panel .switch {
     position: relative;
     flex: none;
     width: 2rem;
@@ -655,7 +663,7 @@
     background: transparent;
     transition: border-color 140ms ease, background 140ms ease;
   }
-  .tool .switch::after {
+  .settings-panel .switch::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -668,16 +676,16 @@
     transform: translateY(-50%);
     transition: transform 140ms ease, background 140ms ease, opacity 140ms ease;
   }
-  .tool .switch-row input:checked + .switch {
+  .settings-panel .switch-row input:checked + .switch {
     border-color: #e5533d;
     background: #e5533d;
   }
-  .tool .switch-row input:checked + .switch::after {
+  .settings-panel .switch-row input:checked + .switch::after {
     transform: translate(0.82rem, -50%);
     background: var(--bg);
     opacity: 1;
   }
-  .tool .switch-row input:focus-visible + .switch { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .settings-panel .switch-row input:focus-visible + .switch { outline: 2px solid var(--fg); outline-offset: 2px; }
   .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
@@ -693,7 +701,7 @@
     .timer-track { order: 5; flex: 1 1 100%; }
     .corner { font-size: 0.75rem; gap: 0; }
     .corner-actions button { padding: 0.45rem 0.4rem; }
-    #corner-toggle { padding: 0.45rem 0.65rem; }
+    #corner-toggle { width: 2rem; height: 1.9rem; padding: 0; }
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
     .shadow-time { font-size: 0.64rem; }
@@ -749,18 +757,6 @@
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     </div>
     <div class="tools">
-      <details class="tool">
-        <summary aria-label="Settings" title="Settings">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.65a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9c.14.6.66 1.03 1.28 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z"></path>
-          </svg>
-        </summary>
-        <div class="tool-panel">
-          <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
-          <label class="switch-row"><span>show task in notification</span><input id="notify-show" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
-        </div>
-      </details>
       <details class="tool">
         <summary aria-label="Help" title="Help">?</summary>
         <div class="tool-panel">
@@ -837,11 +833,24 @@
     </div>
     <div class="hint" id="share-msg" role="status"></div>
   </div>
+  <div class="popover settings-panel" id="settings-pop" role="dialog" aria-label="Settings" hidden>
+    <div class="popover-title">Settings</div>
+    <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
+    <label class="switch-row"><span>show task in notification</span><input id="notify-show" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+  </div>
   <div class="corner-actions" id="corner-actions" inert>
     <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
     <button id="share" type="button" aria-haspopup="dialog">share</button>
+    <button id="settings-btn" type="button" aria-haspopup="dialog">settings</button>
   </div>
-  <button id="corner-toggle" type="button" aria-expanded="false" aria-label="Show controls" title="Show controls">...</button>
+  <button id="corner-toggle" type="button" aria-expanded="false" aria-label="Show controls" title="Show controls">
+    <svg class="icon-more" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      <circle cx="4" cy="10" r="1.5"></circle><circle cx="10" cy="10" r="1.5"></circle><circle cx="16" cy="10" r="1.5"></circle>
+    </svg>
+    <svg class="icon-close" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M5 5l10 10M15 5L5 15"></path>
+    </svg>
+  </button>
 </div>
 
 <script>
@@ -859,6 +868,7 @@
     timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'),
     timerNow: $('timer-now'), timerEnd: $('timer-end'), timerAllEnd: $('timer-all-end'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
+    settingsBtn: $('settings-btn'), settingsPop: $('settings-pop'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'),
     editFocus: $('edit-focus'), waitEdit: $('wait-edit'),
     corner: $('corner'), cornerActions: $('corner-actions'), cornerToggle: $('corner-toggle'),
@@ -1347,7 +1357,18 @@
     }
   }
 
+  function openSettingsPopover() {
+    if (!els.sharePop.hidden) closeSharePopover();
+    els.settingsPop.hidden = false;
+    els.settingsBtn.setAttribute('aria-expanded', 'true');
+  }
+  function closeSettingsPopover() {
+    els.settingsPop.hidden = true;
+    els.settingsBtn.setAttribute('aria-expanded', 'false');
+  }
+
   async function openSharePopover() {
+    closeSettingsPopover();
     stopCameraScan();
     els.shareMsg.textContent = '';
     els.importMsg.textContent = '';
@@ -1385,6 +1406,11 @@
     if (els.sharePop.hidden) openSharePopover();
     else closeSharePopover();
   });
+  els.settingsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (els.settingsPop.hidden) openSettingsPopover();
+    else closeSettingsPopover();
+  });
   els.shareCopy.addEventListener('click', async () => {
     if (!els.shareUrl.value) return;
     els.shareUrl.focus();
@@ -1421,6 +1447,7 @@
   window.addEventListener('pagehide', stopCameraIfActive);
   document.addEventListener('click', (e) => {
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
+    if (!els.settingsPop.hidden && !els.settingsPop.contains(e.target) && !els.settingsBtn.contains(e.target)) closeSettingsPopover();
   });
   let escapeHandledDown = false;
   function handleEscapeKey(e) {
@@ -1428,6 +1455,12 @@
       e.preventDefault();
       e.stopPropagation();
       closeSharePopover();
+      return true;
+    }
+    if (!els.settingsPop.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSettingsPopover();
       return true;
     }
     if (els.list.classList.contains('active')) {
@@ -2553,9 +2586,11 @@
     els.cornerToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     els.cornerToggle.setAttribute('aria-label', open ? 'Hide controls' : 'Show controls');
     els.cornerToggle.title = open ? 'Hide controls' : 'Show controls';
-    els.cornerToggle.textContent = open ? '×' : '...';
     if (els.cornerActions) els.cornerActions.inert = !open;
-    if (!open) closeSharePopover();
+    if (!open) {
+      closeSharePopover();
+      closeSettingsPopover();
+    }
   }
   els.cornerToggle.addEventListener('click', (e) => {
     e.stopPropagation();
