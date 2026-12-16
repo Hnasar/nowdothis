@@ -156,7 +156,7 @@
     overflow-wrap: anywhere;
     width: fit-content;
     max-width: min(22ch, 100%);
-    transition: opacity 150ms ease, transform 180ms ease;
+    transition: opacity 90ms ease, transform 110ms ease;
   }
   #task[data-size="medium"] { font-size: clamp(2rem, 6.5vw, 4.5rem); }
   #task[data-size="long"] { font-size: clamp(1.6rem, 5vw, 3.5rem); }
@@ -173,9 +173,9 @@
     pointer-events: none;
   }
   #focus.celebrating #task { opacity: 0; }
-  #focus.celebrating #task .strike { animation: strike 170ms cubic-bezier(.3,.9,.3,1) forwards; }
+  #focus.celebrating #task .strike { animation: strike 100ms cubic-bezier(.3,.9,.3,1) forwards; }
   @keyframes strike { to { transform: scaleX(1); } }
-  #focus.celebrating #done { animation: press 140ms ease; }
+  #focus.celebrating #done { animation: press 90ms ease; }
   @keyframes press { 50% { transform: scale(0.94); } }
   /* rapid clicks: the next task appears right away, no strike */
   #focus.quick #task { animation: quick-in 140ms ease; }
@@ -1291,7 +1291,7 @@
     else renderFocus();
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const STRIKE_MS = 240;
+  const STRIKE_MS = 120;
   let shuffleId = 0;
   let lastDoneAt = 0;
 
