@@ -457,8 +457,17 @@
   .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
   @keyframes undo-in { from { opacity: 0; } }
 
-  .cheat { width: 100%; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
-  .cheat summary {
+  .tools {
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.75rem;
+    position: relative;
+  }
+  .tool { position: relative; color: var(--muted); font-size: 0.85rem; }
+  .tool summary {
     list-style: none;
     width: 1.75rem;
     height: 1.75rem;
@@ -473,14 +482,32 @@
     user-select: none;
     transition: border-color 120ms ease, color 120ms ease;
   }
-  .cheat summary::-webkit-details-marker { display: none; }
-  .cheat[open] summary { border-color: var(--fg); color: var(--fg); }
-  .cheat summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-  .cheat table { border-collapse: collapse; width: 100%; margin: 0.75rem 0 0; line-height: 1.8; }
-  .cheat td { border: 0; padding: 0 1rem 0 0; vertical-align: top; text-align: left; }
-  .cheat .shortcuts { margin: 0.75rem 0 0; white-space: nowrap; overflow-x: auto; line-height: 1.8; }
-  .cheat .default-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; }
-  .cheat .default-row input {
+  .tool summary::-webkit-details-marker { display: none; }
+  .tool[open] summary { border-color: var(--fg); color: var(--fg); }
+  .tool summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .tool summary svg { display: block; pointer-events: none; }
+  .tool-panel {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    width: min(21rem, calc(100vw - 3rem));
+    max-height: 60vh;
+    overflow: auto;
+    z-index: 30;
+    background: var(--bg);
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    padding: 0.85rem 1rem;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+  .tool table { border-collapse: collapse; width: 100%; line-height: 1.8; }
+  .tool td { border: 0; padding: 0 0.75rem 0 0; vertical-align: top; text-align: left; }
+  .tool .shortcuts { margin: 0.6rem 0 0; white-space: nowrap; overflow-x: auto; line-height: 1.8; }
+  .tool .default-row { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+  .tool .default-row input {
     width: 3.8rem;
     background: transparent;
     color: var(--fg);
@@ -494,8 +521,8 @@
     -webkit-user-select: text;
     outline: none;
   }
-  .cheat .default-row input:focus { border-color: var(--fg); }
-  .cheat code {
+  .tool .default-row input:focus { border-color: var(--fg); }
+  .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
     font-size: 0.9em;
@@ -529,7 +556,7 @@
     button:hover { background: var(--fg); color: var(--bg); }
     .timer button:hover { background: transparent; color: var(--fg); }
     .corner > button:hover { background: transparent; color: var(--fg); }
-    .cheat summary:hover { border-color: var(--fg); color: var(--fg); }
+    .tool summary:hover { border-color: var(--fg); color: var(--fg); }
   }
 </style>
 </head>
@@ -559,21 +586,34 @@
       <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="true"
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     </div>
-    <details class="cheat" id="cheat">
-      <summary aria-label="Syntax and shortcuts" title="Syntax &amp; shortcuts">?</summary>
-      <table>
-        <tbody>
-          <tr><td><code>foo - 30min</code>, <code>foo (1.5h)</code></td><td>duration at the end sets the timer</td></tr>
-          <tr><td><code>- bar</code>, <code>* bar</code>, <code>[ ] bar</code></td><td>list bullets are stripped</td></tr>
-          <tr><td><code>[x] bar - 35 min</code></td><td>done tasks keep how long they took</td></tr>
-          <tr><td><code>2pm: fold clothes</code></td><td>start the task at 2pm</td></tr>
-          <tr><td><code>2pm</code> on its own line</td><td>start a block at 2pm; following tasks run in order</td></tr>
-          <tr><td><code># 2pm</code>, <code>---</code></td><td>markdown headings parse normally; rules are ignored</td></tr>
-        </tbody>
-      </table>
-      <p class="shortcuts"><code id="ready-key">⌘↵</code> ready · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
-      <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
-    </details>
+    <div class="tools">
+      <details class="tool">
+        <summary aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.65a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9c.14.6.66 1.03 1.28 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z"></path>
+          </svg>
+        </summary>
+        <div class="tool-panel">
+          <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
+        </div>
+      </details>
+      <details class="tool">
+        <summary aria-label="Help" title="Help">?</summary>
+        <div class="tool-panel">
+          <table>
+            <tbody>
+              <tr><td><code>foo - 30m</code>, <code>foo (1.5h)</code></td><td>duration</td></tr>
+              <tr><td><code>2pm: foo</code></td><td>start at 2pm</td></tr>
+              <tr><td><code>2pm</code> on its own line</td><td>start a block</td></tr>
+              <tr><td><code>[x] foo - 35 min</code></td><td>done task</td></tr>
+              <tr><td><code>- foo</code>, <code>* foo</code></td><td>bullet ignored</td></tr>
+            </tbody>
+          </table>
+          <p class="shortcuts"><code id="ready-key">⌘↵</code> ready · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
+        </div>
+      </details>
+    </div>
     <div class="actions">
       <span class="hint" id="count"></span>
       <button id="ready" class="primary" type="button">Ready</button>
