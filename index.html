@@ -432,7 +432,7 @@
     .focus-actions {
       position: absolute;
       left: 50%;
-      bottom: calc(max(0.85rem, env(safe-area-inset-bottom)) + 3.25rem);
+      bottom: calc(max(0.85rem, env(safe-area-inset-bottom)) + 2.9rem);
       transform: translateX(-50%);
     }
     .undo-toast { font-size: 0.85rem; padding: 0.5rem 1rem; }
@@ -440,6 +440,14 @@
   @media (hover: none), (pointer: coarse) {
     body.idle .timer { opacity: 1; }
     body.idle { cursor: auto; }
+    .focus { position: relative; justify-content: center; padding-bottom: clamp(4rem, 10vh, 6rem); }
+    .focus-actions {
+      position: absolute;
+      left: 50%;
+      bottom: calc(max(0.85rem, env(safe-area-inset-bottom)) + 2.9rem);
+      transform: translateX(-50%);
+    }
+    .undo-toast { font-size: 0.85rem; padding: 0.5rem 1rem; }
   }
   @media (hover: hover) and (pointer: fine) {
     button:hover { background: var(--fg); color: var(--bg); }
