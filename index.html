@@ -747,7 +747,7 @@
         </summary>
         <div class="tool-panel">
           <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
-          <label class="switch-row"><span>hide task in notification</span><input id="notify-hide" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+          <label class="switch-row"><span>show task in notification</span><input id="notify-show" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
         </div>
       </details>
       <details class="tool">
@@ -851,7 +851,7 @@
     shareUrl: $('share-url'), shareCopy: $('share-copy'),
     editFocus: $('edit-focus'), waitEdit: $('wait-edit'),
     corner: $('corner'), cornerActions: $('corner-actions'), cornerToggle: $('corner-toggle'),
-    defaultMin: $('default-min'), notifyHide: $('notify-hide'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
+    defaultMin: $('default-min'), notifyShow: $('notify-show'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitCountdown: $('wait-countdown'), waitNext: $('wait-next'),
     waitNow: $('wait-now'), waitAlarm: $('wait-alarm'), screenFlash: $('screen-flash'),
@@ -897,9 +897,9 @@
     }
     els.defaultMin.value = defaultMinutes;
   });
-  els.notifyHide.checked = !notifyTaskName;
-  els.notifyHide.addEventListener('change', () => {
-    notifyTaskName = !els.notifyHide.checked;
+  els.notifyShow.checked = notifyTaskName;
+  els.notifyShow.addEventListener('change', () => {
+    notifyTaskName = els.notifyShow.checked;
     try { localStorage.setItem(NOTIFY_TASK_KEY, notifyTaskName ? '1' : '0'); } catch {}
     if (alarmEnabled) updateCurrentPush();
   });
