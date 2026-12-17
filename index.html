@@ -3321,6 +3321,22 @@
     const s = total % 60;
     return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
   }
+  function formatWaitCountdown(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    if (total >= 3600) {
+      const hrs = Math.floor(total / 3600);
+      const mins = Math.floor((total % 3600) / 60);
+      return mins ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+    }
+    if (total >= 120) {
+      const mins = Math.ceil(total / 60);
+      return mins >= 60 ? '1 hr' : `${mins} min`;
+    }
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    if (mins > 0) return secs ? `${mins} min ${secs} sec` : `${mins} min`;
+    return `${secs} sec`;
+  }
   function scheduleWaitTimeout() {
     clearTimeout(waitTimeoutId);
     waitTimeoutId = 0;
@@ -3374,7 +3390,7 @@
       }
       return;
     }
-    els.waitCountdown.textContent = formatCountdown(remaining);
+    els.waitCountdown.textContent = formatWaitCountdown(remaining);
     renderTimer();
   }
   function startWaiting(task, anchor) {
