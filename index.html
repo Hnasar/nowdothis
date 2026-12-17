@@ -232,7 +232,15 @@
     gap: 0.6rem;
     flex: none;
   }
-  .ready-inline { padding: 0.4rem 1rem; font-size: 0.85rem; }
+  .ready-inline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-main-height);
+    padding: 0 var(--action-main-padding-x);
+    font-size: var(--action-main-font);
+    line-height: 1;
+  }
   .editor-meta .tools {
     flex: none;
     width: auto;
