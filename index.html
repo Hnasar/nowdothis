@@ -176,6 +176,10 @@
     right: calc(var(--ta-pad) - var(--ta-pad-right));
     top: calc(var(--ta-font) * 0.75);
     transform: translateY(-50%);
+    display: inline-grid;
+    grid-template-columns: var(--shadow-start-w, auto) auto var(--shadow-end-w, auto);
+    align-items: baseline;
+    column-gap: 0.25em;
     color: var(--muted);
     font-size: 0.72rem;
     line-height: 1.2;
@@ -183,6 +187,9 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
+  .shadow-start { text-align: right; }
+  .shadow-dash { text-align: center; }
+  .shadow-end { text-align: left; }
 
   .actions {
     display: flex;
@@ -2518,10 +2525,18 @@
     const hasSeconds = Math.floor(startMs / 1000) % 60 !== 0 || Math.floor(endMs / 1000) % 60 !== 0;
     const a = timeParts(startMs, hasSeconds), b = timeParts(endMs, hasSeconds);
     const sameDay = new Date(startMs).toDateString() === new Date(endMs).toDateString();
-    if (sameDay) return `${a.time} - ${b.time}${b.period ? ' ' + b.period : ''}`;
+    if (sameDay) {
+      return {
+        start: a.time,
+        end: `${b.time}${b.period ? ' ' + b.period : ''}`,
+      };
+    }
     const ap = a.period ? ' ' + a.period : '';
     const bp = b.period ? ' ' + b.period : '';
-    return `${a.time}${ap} - ${b.time}${bp}`;
+    return {
+      start: `${a.time}${ap}`,
+      end: `${b.time}${bp}`,
+    };
   }
 
   function updateShadows() {
@@ -2539,6 +2554,7 @@
     }
     const lines = els.input.value.split('\n');
     els.shadowsInner.textContent = '';
+    const measure = [];
     lines.forEach((line, i) => {
       const div = document.createElement('div');
       div.className = doneLines.has(i) ? 'shadow-line done' : 'shadow-line';
@@ -2547,11 +2563,32 @@
       if (label) {
         const span = document.createElement('span');
         span.className = 'shadow-time';
-        span.textContent = label;
+        const start = document.createElement('span');
+        start.className = 'shadow-start';
+        start.textContent = label.start;
+        const dash = document.createElement('span');
+        dash.className = 'shadow-dash';
+        dash.textContent = '-';
+        const end = document.createElement('span');
+        end.className = 'shadow-end';
+        end.textContent = label.end;
+        span.append(start, dash, end);
         div.appendChild(span);
+        measure.push([start, end]);
       }
       els.shadowsInner.appendChild(div);
     });
+    els.shadowsInner.style.removeProperty('--shadow-start-w');
+    els.shadowsInner.style.removeProperty('--shadow-end-w');
+    let maxStart = 0, maxEnd = 0;
+    for (const [start, end] of measure) {
+      maxStart = Math.max(maxStart, start.getBoundingClientRect().width);
+      maxEnd = Math.max(maxEnd, end.getBoundingClientRect().width);
+    }
+    if (maxStart > 0) {
+      els.shadowsInner.style.setProperty('--shadow-start-w', `${Math.ceil(maxStart)}px`);
+      els.shadowsInner.style.setProperty('--shadow-end-w', `${Math.ceil(maxEnd)}px`);
+    }
     const gutter = Math.max(0, els.input.offsetWidth - els.input.clientWidth - 2);
     els.shadowsInner.style.paddingRight = `calc(var(--ta-pad-right) + ${gutter}px)`;
     syncShadowScroll();
@@ -2704,8 +2741,8 @@
   function renderList() {
     els.input.value = state.tasks.map(taskLine).join('\n');
     updateCount();
-    updateShadows();
     show('list');
+    updateShadows();
     els.input.focus();
   }
 
