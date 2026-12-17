@@ -629,6 +629,7 @@
     transform: scaleX(1);
   }
   .timer-fill.over { background: var(--muted); }
+  body.waiting .timer-fill { transition: transform 250ms linear; }
   .timer-clock {
     min-width: 19ch;
     text-align: right;
@@ -2417,7 +2418,7 @@
     clearTimeout(goalFlashTimeout);
     goalFlashTimeout = setTimeout(clearGoalFlash, 2050);
   }
-  let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, alarmFired = false;
+  let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, waitStartedAt = 0, alarmFired = false;
   let peekTimeoutId = 0, peekLeaveTimeoutId = 0;
   const PUSH_LEAD_MS = 2000;
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -2487,7 +2488,9 @@
       const end = new Date(waitAnchorMs + goalSec * 1000);
       const allEnd = new Date(projectEnd(state.tasks, end.getTime(), state.index + 1));
       els.timerLabel.textContent = '00:00';
-      els.timerFill.style.transform = 'scaleX(0)';
+      const waitTotal = waitAnchorMs - waitStartedAt;
+      const waitProgress = waitTotal > 0 ? Math.min(1, Math.max(0, (now - waitStartedAt) / waitTotal)) : 1;
+      els.timerFill.style.transform = `scaleX(${waitProgress})`;
       els.timerFill.classList.remove('over');
       els.timerReset.hidden = true;
       els.timerResets.hidden = true;
@@ -2890,6 +2893,7 @@
       state = { tasks, index };
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
       if (typeof raw.waitUntil === 'number' && raw.waitUntil > 0) state.waitUntil = raw.waitUntil;
+      if (typeof raw.waitStartedAt === 'number' && raw.waitStartedAt > 0) state.waitStartedAt = raw.waitStartedAt;
       if (raw.alarmFired) state.alarmFired = true;
       if (state.timerStartedAt || state.waitUntil) {
         let savedAlarm = false;
@@ -3388,8 +3392,10 @@
     els.waitCountdown.classList.remove('flash');
     waiting = false;
     waitAnchorMs = 0;
+    waitStartedAt = 0;
     els.waitReveal.hidden = true;
     if ('waitUntil' in state) delete state.waitUntil;
+    if ('waitStartedAt' in state) delete state.waitStartedAt;
     document.body.classList.remove('waiting');
   }
   function updateWaitingUI() {
@@ -3410,13 +3416,20 @@
     els.waitCountdown.textContent = formatWaitCountdown(remaining);
     renderTimer();
   }
-  function startWaiting(task, anchor) {
+  function startWaiting(task, anchor, resumeStartedAt = 0) {
     freezeTimer();
+    const resumedStartedAt = resumeStartedAt > 0
+      ? resumeStartedAt
+      : (typeof state.waitStartedAt === 'number' ? state.waitStartedAt : 0);
     stopWaiting();
     waiting = true;
     waitAnchorMs = anchor;
+    waitStartedAt = resumedStartedAt > 0 && resumedStartedAt < anchor
+      ? resumedStartedAt
+      : Math.min(Date.now(), anchor);
     waitAlarmEnabled = alarmEnabled;
     state.waitUntil = anchor;
+    state.waitStartedAt = waitStartedAt;
     state.alarmFired = false;
     save();
     updateCurrentPush();
