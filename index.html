@@ -2587,6 +2587,7 @@
     }
     startedAt = restoring ? restoreAt : Date.now();
     state.timerStartedAt = startedAt;
+    state.timerIndex = state.index;
     state.waitUntil = null;
     state.alarmFired = alarmFired || false;
     save();
@@ -2605,6 +2606,7 @@
     alarmTimeoutId = 0;
     startedAt = 0;
     if ('timerStartedAt' in state) delete state.timerStartedAt;
+    if ('timerIndex' in state) delete state.timerIndex;
     if ('alarmFired' in state) delete state.alarmFired;
     alarmFired = false;
     cancelPush();
@@ -2954,6 +2956,9 @@
       state = { tasks, index };
       if (typeof raw.draft === 'string') state.draft = raw.draft;
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
+      if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) {
+        state.timerIndex = Number.isInteger(raw.timerIndex) && raw.timerIndex >= 0 ? raw.timerIndex : index;
+      }
       if (typeof raw.waitUntil === 'number' && raw.waitUntil > 0) state.waitUntil = raw.waitUntil;
       if (typeof raw.waitStartedAt === 'number' && raw.waitStartedAt > 0) state.waitStartedAt = raw.waitStartedAt;
       if (raw.alarmFired) state.alarmFired = true;
@@ -3611,8 +3616,13 @@
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     show('focus');
     if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
-      beginFocusTask(task, state.timerStartedAt, reverse);
-      return;
+      if (typeof state.timerIndex !== 'number' || state.timerIndex === state.index) {
+        beginFocusTask(task, state.timerStartedAt, reverse);
+        return;
+      }
+      delete state.timerStartedAt;
+      delete state.timerIndex;
+      delete state.alarmFired;
     }
     const savedWait = typeof state.waitUntil === 'number' && state.waitUntil > 0 ? state.waitUntil : 0;
     if (task.start != null && !task.skipWait) {
@@ -3748,6 +3758,11 @@
 
   els.ready.addEventListener('click', () => {
     const tasks = syncTasksFromInput();
+    if (typeof state.timerStartedAt === 'number' && state.timerIndex !== state.index) {
+      delete state.timerStartedAt;
+      delete state.timerIndex;
+      delete state.alarmFired;
+    }
     save();
     if (!tasks.length) { els.input.focus(); return; }
     if (state.index >= state.tasks.length) show('finished');
@@ -3879,12 +3894,21 @@
   });
   function goEdit() {
     clearGhost();
+    const keepStartedAt = els.focus.classList.contains('active') && startedAt
+      ? state.timerStartedAt
+      : 0;
+    const keepIndex = state.timerIndex;
     if (els.focus.classList.contains('active')) {
       clearTimeout(shuffleId);
       shuffleId = 0;
       stopTimer();
     }
     renderList();
+    if (keepStartedAt) {
+      state.timerStartedAt = keepStartedAt;
+      state.timerIndex = keepIndex;
+      save();
+    }
   }
   els.editFocus.addEventListener('click', goEdit);
   els.waitEdit.addEventListener('click', goEdit);
