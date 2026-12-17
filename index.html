@@ -3898,6 +3898,7 @@
       ? state.timerStartedAt
       : 0;
     const keepIndex = state.timerIndex;
+    const keepAlarmFired = !!(state.alarmFired || alarmFired);
     if (els.focus.classList.contains('active')) {
       clearTimeout(shuffleId);
       shuffleId = 0;
@@ -3907,6 +3908,7 @@
     if (keepStartedAt) {
       state.timerStartedAt = keepStartedAt;
       state.timerIndex = keepIndex;
+      if (keepAlarmFired) state.alarmFired = true;
       save();
     }
   }
