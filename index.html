@@ -413,7 +413,15 @@
   }
   #wait-alarm { display: inline-flex; align-items: center; gap: 0.45rem; position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; color: var(--muted); }
   #wait-alarm .bell { display: inline-flex; align-items: center; justify-content: center; }
-  #wait-alarm .bell svg { display: block; pointer-events: none; }
+  #wait-alarm .bell svg { display: block; pointer-events: none; transform-origin: 50% 18%; }
+  #wait-alarm.ringing .bell svg { animation: bell-ring 520ms ease-in-out; }
+  @keyframes bell-ring {
+    0%, 100% { transform: rotate(0deg); }
+    18% { transform: rotate(-8deg); }
+    38% { transform: rotate(7deg); }
+    58% { transform: rotate(-4deg); }
+    78% { transform: rotate(2deg); }
+  }
   #wait-alarm[aria-checked="true"] { color: var(--relax-accent); }
   #wait-edit { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #wait-alarm:focus-visible .switch { border-color: var(--border-strong); }
@@ -805,7 +813,7 @@
     #focus #task, #task .strike, #focus #done,
     #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
-    .wait-peek, .wait-next, #wait-countdown.flash { animation: none !important; }
+    .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing .bell svg { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -3298,10 +3306,22 @@
       waitCountdownFlashTimeout = 0;
     }, 2200);
   }
+  let waitBellTimeout = 0;
+  function ringWaitBell() {
+    els.waitAlarm.classList.remove('ringing');
+    void els.waitAlarm.offsetWidth;
+    els.waitAlarm.classList.add('ringing');
+    clearTimeout(waitBellTimeout);
+    waitBellTimeout = setTimeout(() => {
+      els.waitAlarm.classList.remove('ringing');
+      waitBellTimeout = 0;
+    }, 540);
+  }
   function toggleWaitAlarm() {
     waitAlarmEnabled = !waitAlarmEnabled;
     if (waitAlarmEnabled) {
       ensureAudio();
+      ringWaitBell();
       flashWaitCountdown();
       requestNotificationPermission().then(() => {
         if (waitAlarmEnabled && waiting) updateCurrentPush();
