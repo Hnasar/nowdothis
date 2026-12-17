@@ -2868,24 +2868,25 @@
     const gutter = Math.max(0, els.input.offsetWidth - els.input.clientWidth - 2);
     els.shadowsInner.style.paddingRight = `calc(var(--ta-pad-right) + ${gutter}px)`;
     if (matchMedia('(max-width: 600px)').matches) {
-      const lineHeight = parseFloat(getComputedStyle(els.shadowsInner).lineHeight) || 0;
       const range = document.createRange();
       for (const { div, text } of textNodes) {
         range.selectNodeContents(text);
         const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
-        const tops = [];
+        const visualLines = [];
         for (const rect of rects) {
           const top = Math.round(rect.top);
-          if (!tops.some((t) => Math.abs(t - top) < 2)) tops.push(top);
+          if (!visualLines.some((l) => Math.abs(l.top - top) < 2)) {
+            visualLines.push({ top, cy: rect.top + rect.height / 2 });
+          }
         }
-        if (tops.length < 2) continue;
+        if (visualLines.length < 2) continue;
         const divTop = div.getBoundingClientRect().top;
-        for (let i = 1; i < tops.length; i++) {
+        for (let i = 1; i < visualLines.length; i++) {
           const mark = document.createElement('span');
           mark.className = 'wrap-mark';
           mark.setAttribute('aria-hidden', 'true');
           mark.textContent = '↳';
-          mark.style.top = `${tops[i] - divTop + lineHeight / 2}px`;
+          mark.style.top = `${visualLines[i].cy - divTop}px`;
           div.appendChild(mark);
         }
       }
