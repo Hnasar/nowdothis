@@ -527,7 +527,37 @@
   .fb-attach-row button { padding: 0.45rem 0.9rem; font-size: 0.8rem; }
   .fb-previews { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .fb-preview { position: relative; width: 5rem; height: 4rem; border: 1px solid var(--line); border-radius: 0.35rem; overflow: hidden; }
-  .fb-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fb-preview img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    background: rgba(0, 0, 0, 0.85);
+  }
+  .lightbox img {
+    max-width: 95vw;
+    max-height: 88dvh;
+    object-fit: contain;
+    border-radius: 0.35rem;
+    background: #111;
+  }
+  .lightbox button {
+    position: fixed;
+    top: max(0.75rem, env(safe-area-inset-top));
+    right: max(0.75rem, env(safe-area-inset-right));
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    color: #fff;
+    background: rgba(0, 0, 0, 0.5);
+    font-size: 1.4rem;
+    line-height: 1;
+  }
   .fb-preview button { position: absolute; top: 2px; right: 2px; border: 0; background: rgba(0,0,0,.65); color: #fff; border-radius: 999px; width: 1.1rem; height: 1.1rem; padding: 0; font-size: 0.7rem; line-height: 1; }
   .fb-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.25rem; }
   .fb-actions button[type="submit"] { padding: 0.55rem 1.3rem; }
@@ -910,6 +940,11 @@
   </div>
 </div>
 
+<div class="lightbox" id="lightbox" hidden>
+  <img id="lightbox-img" alt="Attached image preview">
+  <button id="lightbox-close" type="button" aria-label="Close image" title="Close">×</button>
+</div>
+
 <main>
   <section id="list" aria-label="Task list">
     <p class="label">Now do this</p>
@@ -1050,6 +1085,7 @@
     feedbackForm: $('feedback-form'), fbTitle: $('fb-title'), fbBody: $('fb-body'),
     fbFile: $('fb-file'), fbPick: $('fb-pick'), fbCapture: $('fb-capture'), fbPreviews: $('fb-previews'),
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
+    lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'),
@@ -1661,6 +1697,12 @@
   let escapeHandledDown = false;
   function handleEscapeKey(e) {
     if (e.repeat || e.isComposing) return false;
+    if (!els.lightbox.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeLightbox();
+      return true;
+    }
     if (!els.feedbackModal.hidden) {
       e.preventDefault();
       e.stopPropagation();
@@ -1734,6 +1776,26 @@
     return id;
   }
 
+  let lightboxUrl = '';
+  function openLightbox(file) {
+    closeLightbox();
+    lightboxUrl = URL.createObjectURL(file);
+    els.lightboxImg.src = lightboxUrl;
+    els.lightbox.hidden = false;
+    els.lightboxClose.focus();
+  }
+  function closeLightbox() {
+    els.lightbox.hidden = true;
+    els.lightboxImg.removeAttribute('src');
+    if (lightboxUrl) {
+      URL.revokeObjectURL(lightboxUrl);
+      lightboxUrl = '';
+    }
+  }
+  els.lightboxClose.addEventListener('click', closeLightbox);
+  els.lightbox.addEventListener('click', (e) => {
+    if (e.target === els.lightbox) closeLightbox();
+  });
   function renderFeedbackPreviews() {
     els.fbPreviews.textContent = '';
     fbImages.forEach((file, i) => {
@@ -1743,6 +1805,17 @@
       img.src = URL.createObjectURL(file);
       img.alt = file.name || 'attached image';
       img.onload = () => URL.revokeObjectURL(img.src);
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-label', 'View full image');
+      const open = () => openLightbox(file);
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.setAttribute('aria-label', 'Remove image');
@@ -1847,6 +1920,7 @@
   }
 
   function closeFeedbackModal() {
+    closeLightbox();
     els.feedbackModal.hidden = true;
     els.cornerToggle.focus();
   }
