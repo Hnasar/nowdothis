@@ -1158,6 +1158,7 @@
   ];
   let celebrationRaf = 0;
   let state = { tasks: [], index: 0 };
+  let booting = true;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
   function b64url(bytes) {
@@ -2505,7 +2506,11 @@
     if (name === 'list' || name === 'finished') hideUndoToast();
     document.body.classList.toggle('focus-mode', name === 'focus');
     if (name === 'focus') closeSharePopover();
-    if (name === 'finished') startCelebration(); else stopCelebration();
+    if (name === 'finished') {
+      if (!booting) startCelebration();
+    } else {
+      stopCelebration();
+    }
     if (name !== 'focus') {
       stopTimer();
     } else {
@@ -2957,9 +2962,11 @@
     show('focus');
     fitTaskFont();
     els.focus.classList.remove('enter');
-    void els.focus.offsetWidth;
-    els.focus.classList.add('enter');
-    startTimer(task, !restoreAt, restoreAt);
+    if (!booting) {
+      void els.focus.offsetWidth;
+      els.focus.classList.add('enter');
+    }
+    startTimer(task, !restoreAt && !booting, restoreAt);
     if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.done.focus();
   }
   function renderFocus() {
@@ -3388,6 +3395,7 @@
   } else if (!state.tasks.length) renderList();
   else if (state.index >= state.tasks.length) show('finished');
   else renderFocus();
+  booting = false;
 
   for (const eventName of ['gesturestart', 'gesturechange', 'gestureend']) {
     document.addEventListener(eventName, (e) => e.preventDefault(), { passive: false });
