@@ -13,6 +13,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23000'/><rect x='30' y='30' width='40' height='40' fill='%23fff'/></svg>">
+<script>
+  try {
+    var savedTheme = localStorage.getItem('nowdothis.theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
+  } catch (e) {}
+</script>
 <style>
   :root {
     --bg: #000;
@@ -148,6 +154,7 @@
     width: 100%;
     height: auto;
     min-height: 100%;
+    field-sizing: content;
     resize: none;
     overflow: hidden;
     background: transparent;
@@ -205,6 +212,7 @@
     line-height: 1.2;
     letter-spacing: 0;
     white-space: nowrap;
+    text-indent: 0;
     font-variant-numeric: tabular-nums;
   }
   .shadow-start { text-align: right; }
@@ -1143,11 +1151,15 @@
     #corner-toggle { width: 2.25rem; height: 2.25rem; padding: 0; }
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
-    .shadow-time { font-size: 0.64rem; }
+    .shadow-time {
+      font-size: 0.64rem;
+      right: calc(var(--ta-pad) - var(--ta-pad-right) - var(--wrap-indent));
+    }
     .shadow-line {
-      padding-left: 1.2em;
-      text-indent: -1.2em;
-      margin-right: -1.2em;
+      --wrap-indent: calc(var(--ta-font) * 1.2);
+      padding-left: var(--wrap-indent);
+      text-indent: calc(-1 * var(--wrap-indent));
+      margin-right: calc(-1 * var(--wrap-indent));
     }
     .shadow-line .wrap-mark {
       display: block;
@@ -1157,6 +1169,7 @@
       color: var(--muted);
       font-size: 0.72em;
       line-height: 1;
+      text-indent: 0;
       opacity: 0.65;
       pointer-events: none;
     }
@@ -2541,7 +2554,7 @@
       alarmFired = true;
       state.alarmFired = true;
       save();
-      if (alarmEnabled && !(document.hidden && pushArmed)) {
+      if (!booting && alarmEnabled && !(document.hidden && pushArmed)) {
         const fireAt = startedAt + goalSec * 1000;
         const message = alarmCopy('done', task.text, goalSec);
         triggerAlarm(message.title, message.body, alarmTag(fireAt));
@@ -2924,7 +2937,9 @@
     fitInputHeight();
   }
 
+  const supportsFieldSizing = CSS.supports('field-sizing', 'content');
   function fitInputHeight() {
+    if (supportsFieldSizing) return;
     const scrollTop = els.editor.scrollTop;
     els.input.style.height = 'auto';
     els.input.style.height = `${els.input.scrollHeight}px`;
@@ -3264,6 +3279,41 @@
     pushSetupPromise = null;
     if (currentAlarmEnabled()) updateCurrentPush();
   });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (!event.data || event.data.type !== 'visibility-query') return;
+      const port = event.ports && event.ports[0];
+      if (port) port.postMessage({ visible: document.visibilityState === 'visible' });
+    });
+  }
+  const PRESENCE_CACHE = 'nowdothis-presence-v1';
+  let presenceTimer = 0;
+  function writePresence() {
+    if (!('caches' in window)) return;
+    const visible = document.visibilityState === 'visible';
+    caches.open(PRESENCE_CACHE).then((cache) => (
+      visible
+        ? cache.put('/visible', new Response(String(Date.now())))
+        : cache.delete('/visible')
+    )).catch(() => {});
+  }
+  function syncPresence() {
+    clearInterval(presenceTimer);
+    presenceTimer = 0;
+    writePresence();
+    if (document.visibilityState === 'visible') {
+      presenceTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') writePresence();
+      }, 4000);
+    }
+  }
+  document.addEventListener('visibilitychange', syncPresence);
+  window.addEventListener('pagehide', () => {
+    clearInterval(presenceTimer);
+    presenceTimer = 0;
+    writePresence();
+  });
+  syncPresence();
   function alarmCopy(kind, taskText, durationSeconds) {
     if (kind === 'start') {
       const label = taskText ? taskText.slice(0, 80) : '';
@@ -3649,7 +3699,7 @@
         return;
       }
       beginFocusTask(task, 0, reverse);
-      if (savedWait && waitAlarmEnabled) {
+      if (savedWait && waitAlarmEnabled && !booting) {
         const message = alarmCopy('start', task.text);
         triggerAlarm(message.title, message.body, alarmTag(savedWait));
       }

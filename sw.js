@@ -1,4 +1,5 @@
 const CACHE = 'nowdothis-v10';
+const PRESENCE_CACHE = 'nowdothis-presence-v1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const VAPID_PUBLIC_KEY = 'BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ';
 
@@ -31,12 +32,48 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((key) => key.startsWith('nowdothis-') && key !== CACHE)
+          .filter((key) => key.startsWith('nowdothis-') && key !== CACHE && key !== PRESENCE_CACHE)
           .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
 });
+
+async function appIsVisible() {
+  try {
+    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const checks = clientList.map((client) => new Promise((resolve) => {
+      if (client.visibilityState === 'visible') {
+        resolve(true);
+        return;
+      }
+      let settled = false;
+      const done = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => done(false), 120);
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => done(!!(event.data && event.data.visible));
+      try {
+        client.postMessage({ type: 'visibility-query' }, [channel.port2]);
+      } catch {
+        done(false);
+      }
+    }));
+    if ((await Promise.all(checks)).some(Boolean)) return true;
+    if (clientList.length) return false;
+    const cache = await caches.open(PRESENCE_CACHE);
+    const cached = await cache.match('/visible');
+    if (!cached) return false;
+    const timestamp = Number(await cached.text());
+    return Number.isFinite(timestamp) && Date.now() - timestamp < 12000;
+  } catch {
+    return false;
+  }
+}
 
 self.addEventListener('push', (event) => {
   let data = { title: 'Nowdothis', body: '', tag: 'nowdothis-alarm' };
@@ -51,8 +88,7 @@ self.addEventListener('push', (event) => {
     }
   } catch {}
   event.waitUntil((async () => {
-    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (clientList.some((client) => client.visibilityState === 'visible')) return;
+    if (await appIsVisible()) return;
     await self.registration.showNotification(data.title || 'Nowdothis', {
       body: data.body,
       icon: new URL('./icon-192.png', self.registration.scope).href,

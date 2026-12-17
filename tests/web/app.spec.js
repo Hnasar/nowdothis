@@ -104,6 +104,21 @@ test('scheduled intervals continue after a done timed task and never show second
   for (const interval of intervals) expect(interval).not.toMatch(/\d+:\d+:\d+/);
 });
 
+test('Booting a past-goal task does not replay the screen-flash alarm', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('nowdothis.v1', JSON.stringify({
+      tasks: [{ text: 'past task', minutes: 1 }],
+      index: 0,
+      timerStartedAt: Date.now() - 120000,
+    }));
+    localStorage.setItem('nowdothis.alarm', '1');
+  });
+  await page.reload();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('past task');
+  await expect(page.locator('#screen-flash')).not.toHaveClass(/fire/);
+});
+
 test('long editor content uses a native scroll container', async ({ page }) => {
   const tasks = Array.from({ length: 40 }, (_, i) => `task number ${i + 1}`).join('\n');
   await page.locator('#input').fill(tasks);
