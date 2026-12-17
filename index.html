@@ -242,7 +242,8 @@
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
-  #wait-alarm { display: inline-flex; align-items: center; gap: 0.55rem; }
+  #wait-alarm { display: inline-flex; align-items: center; gap: 0.55rem; position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
+  #wait-edit { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #wait-alarm:focus-visible .switch { border-color: var(--border-strong); }
   #wait-alarm:focus-visible .switch::after { background: var(--fg); opacity: 0.8; }
   #wait-alarm .switch {
