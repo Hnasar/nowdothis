@@ -220,6 +220,13 @@
     text-transform: uppercase;
     line-height: 1.5;
   }
+  .meta-right {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: none;
+  }
+  .ready-inline { padding: 0.4rem 1rem; font-size: 0.85rem; }
   .editor-meta .tools {
     flex: none;
     width: auto;
@@ -1030,25 +1037,25 @@
     </div>
     <div class="editor-meta">
       <p class="summary" id="count"></p>
-      <div class="tools">
-      <details class="tool">
-        <summary aria-label="Help" title="Help">?</summary>
-        <div class="tool-panel">
-          <table>
-            <tbody>
-              <tr><td><code>fold laundry - 30 min</code></td><td>duration</td></tr>
-              <tr><td><code>brush teeth (5m)</code></td><td>duration</td></tr>
-              <tr><td><code>2pm: call mom</code></td><td>start at 2pm</td></tr>
-              <tr><td><code>2pm</code></td><td>start a block</td></tr>
-            </tbody>
-          </table>
-          <p class="shortcuts"><code id="ready-key">⌘↵</code> ready · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
+      <div class="meta-right">
+        <button id="ready" class="primary ready-inline" type="button">start</button>
+        <div class="tools">
+          <details class="tool">
+            <summary aria-label="Help" title="Help">?</summary>
+            <div class="tool-panel">
+              <table>
+                <tbody>
+                  <tr><td><code>fold laundry - 30 min</code></td><td>duration</td></tr>
+                  <tr><td><code>brush teeth (5m)</code></td><td>duration</td></tr>
+                  <tr><td><code>2pm: call mom</code></td><td>start at 2pm</td></tr>
+                  <tr><td><code>2pm</code></td><td>start a block</td></tr>
+                </tbody>
+              </table>
+              <p class="shortcuts"><code id="ready-key">⌘↵</code> start · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
+            </div>
+          </details>
         </div>
-        </details>
       </div>
-    </div>
-    <div class="actions">
-      <button id="ready" class="primary" type="button">Ready</button>
     </div>
   </section>
 
