@@ -22,6 +22,12 @@
     --border-subtle: var(--line);
     --border-default: var(--muted);
     --border-strong: var(--fg);
+    --action-side-height: 2.35rem;
+    --action-side-padding-x: 1.2rem;
+    --action-side-font: 0.9rem;
+    --action-main-height: 2.9rem;
+    --action-main-padding-x: 2.4rem;
+    --action-main-font: clamp(1rem, 2vw, 1.25rem);
     color-scheme: dark;
   }
   /* no-JS fallback: follow the OS until the theme button sets an explicit choice */
@@ -419,7 +425,15 @@
   #focus.quick #task { animation: quick-in 140ms ease; }
   #focus.quick #done { animation: press 140ms ease; }
   @keyframes quick-in { from { opacity: 0; transform: translateY(0.12em); } }
-  .done-btn { font-size: clamp(1rem, 2vw, 1.25rem); padding: 0.85rem 2.4rem; }
+  .done-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-main-height);
+    padding: 0 var(--action-main-padding-x);
+    font-size: var(--action-main-font);
+    line-height: 1;
+  }
 
   .meta {
     display: none !important;
@@ -574,7 +588,20 @@
     text-align: center;
   }
   .finished-actions { position: relative; display: flex; gap: 0.75rem; align-items: center; justify-content: center; }
-  .finished-actions button { padding: 0.65rem 1.2rem; }
+  .finished-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-side-height);
+    padding: 0 var(--action-side-padding-x);
+    font-size: var(--action-side-font);
+    line-height: 1;
+  }
+  #finished-new {
+    height: var(--action-main-height);
+    padding: 0 var(--action-main-padding-x);
+    font-size: var(--action-main-font);
+  }
   #finished-undo { position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #finished-restart { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #celebrate {
@@ -850,13 +877,35 @@
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-side-height);
+    padding: 0 var(--action-side-padding-x);
     white-space: nowrap;
-    font-size: clamp(0.9rem, 1.6vw, 1.05rem);
-    padding: 0.6rem 1.4rem;
+    font-size: var(--action-side-font);
+    line-height: 1;
   }
   .undo-toast { right: calc(100% + 0.75rem); }
   .edit-focus { left: calc(100% + 0.75rem); border-color: var(--border-default); }
-  .wait-actions button { font-size: 0.9rem; padding: 0.6rem 1.1rem; }
+  #wait-now {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-main-height);
+    padding: 0 var(--action-main-padding-x);
+    font-size: var(--action-main-font);
+    line-height: 1;
+  }
+  #wait-alarm, #wait-edit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-side-height);
+    padding: 0 var(--action-side-padding-x);
+    font-size: var(--action-side-font);
+    line-height: 1;
+  }
   .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
   @keyframes undo-in { from { opacity: 0; } }
 
@@ -975,6 +1024,14 @@
   }
 
   @media (max-width: 600px) {
+    :root {
+      --action-side-height: 2.15rem;
+      --action-side-padding-x: 0.85rem;
+      --action-side-font: 0.82rem;
+      --action-main-height: 2.65rem;
+      --action-main-padding-x: 1.8rem;
+      --action-main-font: 0.95rem;
+    }
     .timer { flex-wrap: wrap; column-gap: 0.5rem; row-gap: 0.35rem; }
     .timer-time { order: 1; }
     .timer-clock { order: 2; margin-left: auto; min-width: 0; }
@@ -992,10 +1049,7 @@
     #task[data-size="medium"] { font-size: clamp(2.25rem, 10.5vw, 4rem); }
     #task[data-size="long"] { font-size: clamp(1.9rem, 7.6vw, 3.5rem); }
     .focus-actions { transform: translateY(clamp(2rem, 9vh, 5rem)); }
-    .undo-toast, .edit-focus { font-size: 0.85rem; padding: 0.5rem 1rem; }
-    .wait-actions button { font-size: 0.8rem; padding: 0.45rem 0.75rem; }
     #wait-alarm { gap: 0.4rem; }
-    .finished-actions button { font-size: 0.9rem; padding: 0.55rem 0.85rem; }
   }
   @media (hover: none), (pointer: coarse) {
     body.idle .timer { opacity: 1; }
