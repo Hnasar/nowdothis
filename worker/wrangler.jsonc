@@ -10,6 +10,9 @@
     "GITHUB_REPO": "Hnasar/nowdothis",
     "FEEDBACK_LABEL": "in-app"
   },
+  "kv_namespaces": [
+    { "binding": "FEEDBACK_IMAGES", "id": "a46e7edb65224d68ae8e4b1b62abb2fd" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "ALARMS", "class_name": "AlarmScheduler" }

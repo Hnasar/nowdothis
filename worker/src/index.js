@@ -340,6 +340,9 @@ export default {
       const ok = await vapidOk(env);
       return Response.json({ ok }, { status: ok ? 200 : 503, headers: { ...cors, 'Cache-Control': 'no-store' } });
     }
+    if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname.startsWith('/feedback/image/')) {
+      return handleFeedbackImage(request, env, url);
+    }
     if (!origin || !allowedOrigins(env).has(origin)) {
       return new Response('forbidden', { status: 403, headers: cors });
     }
@@ -474,7 +477,7 @@ async function handleFeedback(request, env, cors) {
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (bytes.length > MAX_FEEDBACK_IMAGE) throw new Error('bad image');
-        uploaded.push(await uploadFeedbackImage(env, file, bytes));
+        uploaded.push(await uploadFeedbackImage(env, file, bytes, new URL(request.url).origin));
       }
 
       await ensureLabels(env, ['in-app', category]);
@@ -507,7 +510,7 @@ async function handleFeedback(request, env, cors) {
         },
       }, { headers: { ...cors, 'Cache-Control': 'no-store' } });
     } catch {
-      for (const img of uploaded) await deleteFeedbackImage(env, img.path, img.sha);
+      for (const img of uploaded) await deleteFeedbackImage(env, img.key);
       return new Response('could not create report', { status: 502, headers: cors });
     }
   } catch {
@@ -596,15 +599,6 @@ async function ensureLabels(env, names) {
   labelsEnsured = true;
 }
 
-function bytesToBase64(bytes) {
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
 function imageExtension(type) {
   if (type === 'image/png') return 'png';
   if (type === 'image/jpeg') return 'jpg';
@@ -631,36 +625,52 @@ function escapeMarkdownText(text) {
   return String(text).replace(/\r\n/g, '\n').trim();
 }
 
-async function uploadFeedbackImage(env, file, bytes) {
+const IMAGE_TYPES = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  webp: 'image/webp',
+};
+
+async function uploadFeedbackImage(env, file, bytes, origin) {
+  if (!env.FEEDBACK_IMAGES) throw new Error('image storage not configured');
   const ext = imageExtension(file.type);
   if (!ext) throw new Error('bad image type');
   if (bytes.length > 4 * 1024 * 1024 || !imageLooksValid(bytes, file.type)) throw new Error('bad image');
-  const filename = `${crypto.randomUUID()}.${ext}`;
-  const path = `feedback-images/${filename}`;
-  const res = await githubFetch(env, `/repos/${githubRepo(env)}/contents/${path}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: `Add feedback screenshot ${filename}`,
-      content: bytesToBase64(bytes),
-      branch: 'main',
-    }),
+  const key = `${crypto.randomUUID()}.${ext}`;
+  await env.FEEDBACK_IMAGES.put(key, bytes.buffer, {
+    metadata: { contentType: file.type },
   });
-  if (!res.ok) throw new Error('image upload failed');
-  const data = await res.json();
   return {
-    url: `https://raw.githubusercontent.com/${githubRepo(env)}/main/${path}`,
-    path,
-    sha: data.content && data.content.sha,
+    url: `${origin}/feedback/image/${key}`,
+    key,
   };
 }
 
-async function deleteFeedbackImage(env, path, sha) {
+async function deleteFeedbackImage(env, key) {
   try {
-    await githubFetch(env, `/repos/${githubRepo(env)}/contents/${path}`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'Remove failed feedback screenshot', sha, branch: 'main' }),
-    });
+    await env.FEEDBACK_IMAGES.delete(key);
   } catch {}
+}
+
+async function handleFeedbackImage(request, env, url) {
+  const key = url.pathname.slice('/feedback/image/'.length);
+  if (!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(key)) {
+    return new Response('not found', { status: 404 });
+  }
+  if (!env.FEEDBACK_IMAGES) {
+    return new Response('image storage not configured', { status: 503 });
+  }
+  const result = await env.FEEDBACK_IMAGES.getWithMetadata(key, { type: 'arrayBuffer' });
+  if (!result || !result.value) {
+    return new Response('not found', { status: 404 });
+  }
+  const ext = key.slice(key.lastIndexOf('.') + 1);
+  const contentType = (result.metadata && result.metadata.contentType) || IMAGE_TYPES[ext] || 'application/octet-stream';
+  const headers = {
+    'Content-Type': contentType,
+    'Content-Length': String(result.value.byteLength),
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  return new Response(request.method === 'HEAD' ? null : result.value, { headers });
 }
