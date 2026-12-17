@@ -934,7 +934,8 @@
     <div class="finished-stats" id="finished-stats" hidden></div>
     <div class="finished-actions">
       <button id="finished-undo" type="button">undo</button>
-      <button id="again" type="button">restart</button>
+      <button id="finished-new" type="button">new list</button>
+      <button id="finished-restart" type="button">restart</button>
     </div>
   </section>
 </main>
@@ -1000,9 +1001,10 @@
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
     finishedTask: $('finished-task'), finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
+    finishedNew: $('finished-new'), finishedRestart: $('finished-restart'),
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
-    again: $('again'), meta: $('meta'), progress: $('progress'),
+    meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
@@ -3059,11 +3061,29 @@
     if (els.corner.classList.contains('open') && !els.corner.contains(e.target)) setCornerOpen(false);
   });
   els.finishedUndo.addEventListener('click', undoTask);
-  els.again.addEventListener('click', () => {
-    if (state.tasks.length && !confirm('Restart with an empty list?')) return;
+  els.finishedNew.addEventListener('click', () => {
+    if (state.tasks.length && !confirm('Start a new empty list?')) return;
     state = { tasks: [], index: 0 };
     save();
     renderList();
+  });
+  els.finishedRestart.addEventListener('click', () => {
+    if (!state.tasks.length) {
+      renderList();
+      return;
+    }
+    const tasks = state.tasks.map((task) => {
+      const copy = { ...task };
+      delete copy.done;
+      delete copy.actualSeconds;
+      delete copy.accumulatedSeconds;
+      delete copy.resets;
+      delete copy.skipWait;
+      return copy;
+    });
+    state = { tasks, index: 0 };
+    save();
+    renderFocus();
   });
 
   function isInteractiveTarget(target) {
