@@ -241,7 +241,20 @@
     font-size: var(--action-main-font);
     line-height: 1;
   }
-  .editor-meta .tools {
+  .list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    margin-bottom: 1rem;
+  }
+  .list-head .label {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .list-head .tools {
     flex: none;
     width: auto;
     margin-top: 0;
@@ -933,7 +946,7 @@
     height: 2rem;
     display: grid;
     place-items: center;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-default);
     border-radius: 999px;
     cursor: pointer;
     color: var(--muted);
@@ -1145,7 +1158,25 @@
 
 <main>
   <section id="list" aria-label="Task list">
-    <p class="label">Now do this</p>
+    <div class="list-head">
+      <p class="label">Now do this</p>
+      <div class="tools">
+        <details class="tool">
+          <summary aria-label="Help" title="Help">?</summary>
+          <div class="tool-panel">
+            <table>
+              <tbody>
+                <tr><td><code>fold laundry - 30 min</code></td><td>duration</td></tr>
+                <tr><td><code>brush teeth (5m)</code></td><td>duration</td></tr>
+                <tr><td><code>2pm: call mom</code></td><td>start at 2pm</td></tr>
+                <tr><td><code>2pm</code></td><td>start a block</td></tr>
+              </tbody>
+            </table>
+            <p class="shortcuts"><code id="ready-key">⌘↵</code> start · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
+          </div>
+        </details>
+      </div>
+    </div>
     <div class="editor" id="editor">
       <div class="editor-shadows" aria-hidden="true"><div class="editor-shadows-inner" id="shadows-inner"></div></div>
       <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="false"
@@ -1155,22 +1186,6 @@
       <p class="summary" id="count"></p>
       <div class="meta-right">
         <button id="ready" class="primary ready-inline" type="button">start</button>
-        <div class="tools">
-          <details class="tool">
-            <summary aria-label="Help" title="Help">?</summary>
-            <div class="tool-panel">
-              <table>
-                <tbody>
-                  <tr><td><code>fold laundry - 30 min</code></td><td>duration</td></tr>
-                  <tr><td><code>brush teeth (5m)</code></td><td>duration</td></tr>
-                  <tr><td><code>2pm: call mom</code></td><td>start at 2pm</td></tr>
-                  <tr><td><code>2pm</code></td><td>start a block</td></tr>
-                </tbody>
-              </table>
-              <p class="shortcuts"><code id="ready-key">⌘↵</code> start · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
-            </div>
-          </details>
-        </div>
       </div>
     </div>
   </section>
