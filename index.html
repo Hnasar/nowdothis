@@ -241,6 +241,15 @@
     font-size: var(--action-main-font);
     line-height: 1;
   }
+  #clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-side-height);
+    padding: 0 var(--action-side-padding-x);
+    font-size: var(--action-side-font);
+    line-height: 1;
+  }
   .editor-meta .tools {
     flex: none;
     width: auto;
@@ -605,7 +614,7 @@
     font-size: var(--action-side-font);
     line-height: 1;
   }
-  #finished-new {
+  #finished-edit {
     height: var(--action-main-height);
     padding: 0 var(--action-main-padding-x);
     font-size: var(--action-main-font);
@@ -1154,6 +1163,7 @@
     <div class="editor-meta">
       <p class="summary" id="count"></p>
       <div class="meta-right">
+        <button id="clear" type="button" hidden>clear</button>
         <button id="ready" class="primary ready-inline" type="button">start</button>
         <div class="tools">
           <details class="tool">
@@ -1201,7 +1211,7 @@
     </div>
     <div class="finished-actions focus-actions">
       <button id="finished-undo" type="button">undo</button>
-      <button id="finished-new" type="button">new list</button>
+      <button id="finished-edit" type="button">edit</button>
       <button id="finished-restart" type="button">restart</button>
     </div>
   </section>
@@ -1263,8 +1273,8 @@
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
     finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
-    finishedNew: $('finished-new'), finishedRestart: $('finished-restart'),
-    input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
+    finishedEdit: $('finished-edit'), finishedRestart: $('finished-restart'),
+    input: $('input'), ready: $('ready'), clear: $('clear'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
     meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
@@ -2906,8 +2916,9 @@
 
   function updateCount() {
     const tasks = parse(els.input.value);
-    if (!tasks.length) { els.count.textContent = ''; return; }
     const open = tasks.filter((t) => !t.done);
+    els.clear.hidden = !tasks.length || open.length > 0;
+    if (!tasks.length) { els.count.textContent = ''; return; }
     if (!open.length) { els.count.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} / all done`; return; }
     const mins = open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
     const end = new Date(projectEnd(tasks, Date.now(), 0));
@@ -3552,8 +3563,9 @@
     if (els.corner.classList.contains('open') && !els.corner.contains(e.target)) setCornerOpen(false);
   });
   els.finishedUndo.addEventListener('click', undoTask);
-  els.finishedNew.addEventListener('click', () => {
-    if (state.tasks.length && !confirm('Start a new empty list?')) return;
+  els.finishedEdit.addEventListener('click', goEdit);
+  els.clear.addEventListener('click', () => {
+    if (!els.input.value.trim() || !confirm('Clear this list?')) return;
     state = { tasks: [], index: 0 };
     save();
     renderList();
