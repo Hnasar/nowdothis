@@ -18,6 +18,10 @@ The account uses the `hnasarat` workers.dev subdomain, so the deployed endpoint 
 
 ## Deploy
 
+Pushes to `main` deploy the Worker through GitHub Actions after tests pass, provided repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. The token needs Workers Scripts edit access (and Account Settings read access).
+
+Manual deploy:
+
 ```sh
 cd worker
 npx wrangler@latest login
