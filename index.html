@@ -1073,7 +1073,7 @@
 
   <section id="finished" class="all-done" aria-live="polite">
     <div class="finished-copy">
-      <h1>All done.</h1>
+      <h1>All done!</h1>
       <div class="finished-stats" id="finished-stats" hidden></div>
     </div>
     <div class="finished-actions focus-actions">
@@ -2691,7 +2691,7 @@
     announceTimeout = setTimeout(() => { els.srStatus.textContent = text; }, 20);
   }
   function renderFinished() {
-    announce('All done');
+    announce('All done!');
     if (state.tasks.length) {
       const expectedMins = state.tasks.reduce((sum, t) => {
         const task = typeof t === 'string' ? parseLine(t) : t;
