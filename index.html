@@ -3155,6 +3155,11 @@
     e.stopPropagation();
     toggleCompact(false);
   });
+  els.timer.addEventListener('click', (e) => {
+    if (!els.timer.classList.contains('compact')) return;
+    if (e.target.closest('button')) return;
+    toggleCompact(false);
+  });
   for (const el of [els.timerClock, els.timerMini]) {
     el.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
