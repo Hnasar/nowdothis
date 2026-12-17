@@ -1351,6 +1351,7 @@
   const VAPID_PUBLIC_KEY = 'BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ';
   const PUSH_DEVICE_KEY = 'nowdothis.deviceId';
   let alarmEnabled = false;
+  let waitAlarmEnabled = false;
   let defaultMinutes = 25;
   try {
     const savedDefault = parseInt(localStorage.getItem(DEFAULT_KEY) || '', 10);
@@ -1363,7 +1364,7 @@
       updateShadows();
     }
     if (timerId) renderTimer();
-    if (alarmEnabled) updateCurrentPush();
+    if (currentAlarmEnabled()) updateCurrentPush();
   }
   els.defaultMin.addEventListener('input', () => {
     const v = parseFloat(els.defaultMin.value);
@@ -1387,7 +1388,7 @@
   els.notifyShow.addEventListener('change', () => {
     notifyTaskName = els.notifyShow.checked;
     try { localStorage.setItem(NOTIFY_TASK_KEY, notifyTaskName ? '1' : '0'); } catch {}
-    if (alarmEnabled) updateCurrentPush();
+    if (currentAlarmEnabled()) updateCurrentPush();
   });
   const CELEBRATE_KEY = 'nowdothis.celebrate';
   const celebrateCanvas = $('celebrate');
@@ -2860,6 +2861,7 @@
           updateAlarmButton();
         }
       }
+      waitAlarmEnabled = alarmEnabled;
     } catch {}
   }
 
@@ -3048,13 +3050,13 @@
   function schedulePush(fireAt, title, body, tag) {
     const epoch = ++pushEpoch;
     pushAttempted = true;
-    if (!alarmEnabled || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) {
-      if (!alarmEnabled || !PUSH_ENDPOINT) cancelPush();
+    if (!currentAlarmEnabled() || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) {
+      if (!currentAlarmEnabled() || !PUSH_ENDPOINT) cancelPush();
       return;
     }
     const rev = ++pushRev;
     getPushSubscription().then(async (sub) => {
-      if (!sub || epoch !== pushEpoch || !alarmEnabled) return;
+      if (!sub || epoch !== pushEpoch || !currentAlarmEnabled()) return;
       let json;
       try {
         json = sub.toJSON ? sub.toJSON() : {
@@ -3077,7 +3079,7 @@
         rev,
         subscription: json,
       });
-      if (epoch === pushEpoch && alarmEnabled) {
+      if (epoch === pushEpoch && currentAlarmEnabled()) {
         pushAttempted = false;
         setPushArmed(!!ok);
       }
@@ -3092,7 +3094,7 @@
   window.addEventListener('message', (event) => {
     if (!event.data || event.data.type !== 'push-resubscribed') return;
     pushSetupPromise = null;
-    if (alarmEnabled) updateCurrentPush();
+    if (currentAlarmEnabled()) updateCurrentPush();
   });
   function alarmCopy(kind, taskText, durationSeconds) {
     if (kind === 'start') {
@@ -3109,8 +3111,11 @@
       body: notifyTaskName && label ? `${duration} '${label}' task` : `${duration} task`,
     };
   }
+  function currentAlarmEnabled() {
+    return waiting && waitAnchorMs ? waitAlarmEnabled : alarmEnabled;
+  }
   function updateCurrentPush() {
-    if (!alarmEnabled) {
+    if (!currentAlarmEnabled()) {
       cancelPush();
       return;
     }
@@ -3215,7 +3220,7 @@
     showNativeNotification(title, body, tag);
   }
   function updateAlarmButton() {
-    els.waitAlarm.setAttribute('aria-checked', alarmEnabled ? 'true' : 'false');
+    els.waitAlarm.setAttribute('aria-checked', waitAlarmEnabled ? 'true' : 'false');
     els.timerAlarm.setAttribute('aria-pressed', alarmEnabled ? 'true' : 'false');
     els.timer.classList.toggle('alarm-on', alarmEnabled);
     els.timerAlarm.title = alarmEnabled ? 'Task alarm on' : 'Task alarm off';
@@ -3246,10 +3251,22 @@
       requestNotificationPermission().then(() => {
         if (alarmEnabled) updateCurrentPush();
       });
-    } else {
+    } else if (!currentAlarmEnabled()) {
       cancelPush();
     }
     try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
+    updateAlarmButton();
+  }
+  function toggleWaitAlarm() {
+    waitAlarmEnabled = !waitAlarmEnabled;
+    if (waitAlarmEnabled) {
+      ensureAudio();
+      requestNotificationPermission().then(() => {
+        if (waitAlarmEnabled && waiting) updateCurrentPush();
+      });
+    } else {
+      updateCurrentPush();
+    }
     updateAlarmButton();
   }
   function formatCountdown(ms) {
@@ -3298,7 +3315,7 @@
     const remaining = waitAnchorMs - Date.now();
     if (remaining <= 0) {
       const fireAt = waitAnchorMs;
-      const shouldAlarm = alarmEnabled && !(document.hidden && pushArmed);
+      const shouldAlarm = waitAlarmEnabled && !(document.hidden && pushArmed);
       const nextTask = currentTask();
       stopWaiting();
       beginFocusTask(nextTask);
@@ -3316,6 +3333,7 @@
     stopWaiting();
     waiting = true;
     waitAnchorMs = anchor;
+    waitAlarmEnabled = alarmEnabled;
     state.waitUntil = anchor;
     state.alarmFired = false;
     save();
@@ -3395,7 +3413,7 @@
         return;
       }
       beginFocusTask(task, 0, reverse);
-      if (savedWait && alarmEnabled) {
+      if (savedWait && waitAlarmEnabled) {
         const message = alarmCopy('start', task.text);
         triggerAlarm(message.title, message.body, alarmTag(savedWait));
       }
@@ -3419,7 +3437,7 @@
   }
   els.input.addEventListener('input', handleInput);
   els.input.addEventListener('scroll', syncShadowScroll, { passive: true });
-  els.waitAlarm.addEventListener('click', toggleAlarm);
+  els.waitAlarm.addEventListener('click', toggleWaitAlarm);
   els.timerAlarm.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleAlarm();
