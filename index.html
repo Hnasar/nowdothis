@@ -167,10 +167,11 @@
   .shadow-time {
     position: absolute;
     right: calc(var(--ta-pad) - var(--ta-pad-right));
-    top: 0.2em;
+    top: calc(var(--ta-font) * 0.75);
+    transform: translateY(-50%);
     color: var(--muted);
     font-size: 0.72rem;
-    line-height: 1.4;
+    line-height: 1.2;
     letter-spacing: 0;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
