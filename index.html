@@ -462,7 +462,10 @@
     letter-spacing: 0.04em;
     text-align: center;
   }
-  .finished-actions { display: flex; gap: 0.75rem; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .finished-actions { position: relative; display: flex; gap: 0.75rem; align-items: center; justify-content: center; }
+  .finished-actions button { padding: 0.65rem 1.2rem; }
+  #finished-undo { position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
+  #finished-restart { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #celebrate {
     position: fixed;
     inset: 0;
@@ -878,7 +881,9 @@
     #task[data-size="long"] { font-size: clamp(1.9rem, 7.6vw, 3.5rem); }
     .focus-actions { transform: translateY(clamp(2rem, 9vh, 5rem)); }
     .undo-toast, .edit-focus { font-size: 0.85rem; padding: 0.5rem 1rem; }
-    .wait-actions button { font-size: 0.85rem; padding: 0.5rem 0.9rem; }
+    .wait-actions button { font-size: 0.8rem; padding: 0.45rem 0.75rem; }
+    #wait-alarm { gap: 0.4rem; }
+    .finished-actions button { font-size: 0.9rem; padding: 0.55rem 0.85rem; }
   }
   @media (hover: none), (pointer: coarse) {
     body.idle .timer { opacity: 1; }
