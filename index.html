@@ -3300,9 +3300,13 @@
     updateAlarmButton();
   }
   let waitCountdownFlashTimeout = 0;
-  function flashWaitCountdown() {
+  function clearWaitCountdownFlash() {
     clearTimeout(waitCountdownFlashTimeout);
+    waitCountdownFlashTimeout = 0;
     els.waitCountdown.classList.remove('flash');
+  }
+  function flashWaitCountdown() {
+    clearWaitCountdownFlash();
     void els.waitCountdown.offsetWidth;
     els.waitCountdown.classList.add('flash');
     waitCountdownFlashTimeout = setTimeout(() => {
@@ -3331,6 +3335,10 @@
         if (waitAlarmEnabled && waiting) updateCurrentPush();
       });
     } else {
+      clearWaitCountdownFlash();
+      clearTimeout(waitBellTimeout);
+      waitBellTimeout = 0;
+      els.waitAlarm.classList.remove('ringing');
       updateCurrentPush();
     }
     updateAlarmButton();
