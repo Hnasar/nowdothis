@@ -19,6 +19,9 @@
     --fg: #fff;
     --muted: #8a8a8a;
     --line: #262626;
+    --border-subtle: var(--line);
+    --border-default: var(--muted);
+    --border-strong: var(--fg);
     color-scheme: dark;
   }
   /* no-JS fallback: follow the OS until the theme button sets an explicit choice */
@@ -126,7 +129,7 @@
     color: transparent;
     -webkit-text-fill-color: transparent;
     caret-color: var(--fg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 0.5rem;
     padding: var(--ta-pad);
     padding-right: var(--ta-pad-right);
@@ -138,7 +141,7 @@
   }
   textarea { user-select: text; -webkit-user-select: text; }
   textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 1; }
-  textarea:focus { border-color: var(--fg); }
+  textarea:focus { border-color: var(--border-strong); }
   .editor-shadows {
     position: absolute;
     inset: 0;
@@ -192,12 +195,12 @@
     cursor: pointer;
     color: var(--fg);
     background: transparent;
-    border: 1px solid var(--muted);
+    border: 1px solid var(--border-default);
     border-radius: 999px;
     padding: 0.7rem 1.6rem;
     transition: background 120ms ease, color 120ms ease, opacity 120ms ease, border-color 120ms ease, filter 120ms ease;
   }
-  button:focus-visible { outline: none; border-color: var(--fg); color: var(--fg); filter: brightness(1.15); }
+  button:focus-visible { outline: none; border-color: var(--border-strong); color: var(--fg); filter: brightness(1.15); }
   button.primary { font-weight: 600; }
 
   /* ---- Focus mode ---- */
@@ -240,14 +243,14 @@
     overflow-wrap: anywhere;
   }
   #wait-alarm { display: inline-flex; align-items: center; gap: 0.55rem; }
-  #wait-alarm:focus-visible .switch { border-color: var(--fg); }
+  #wait-alarm:focus-visible .switch { border-color: var(--border-strong); }
   #wait-alarm:focus-visible .switch::after { background: var(--fg); opacity: 0.8; }
   #wait-alarm .switch {
     position: relative;
     flex: none;
     width: 2rem;
     height: 1.15rem;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 999px;
     background: transparent;
     transition: border-color 140ms ease, background 140ms ease;
@@ -488,14 +491,14 @@
     background: rgba(0, 0, 0, 0.65);
   }
   :root[data-theme="light"] .feedback-modal { background: rgba(0, 0, 0, 0.35); }
-  .feedback-modal.drag-over .feedback-card { border-color: var(--fg); }
+  .feedback-modal.drag-over .feedback-card { border-color: var(--border-strong); }
   .feedback-card {
     width: min(32rem, 100%);
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
     background: var(--bg);
     color: var(--fg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 0.6rem;
     padding: 1.1rem;
   }
@@ -513,7 +516,7 @@
     color: var(--fg);
     -webkit-text-fill-color: var(--fg);
     caret-color: var(--fg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 0.4rem;
     padding: 0.55rem 0.7rem;
     font: inherit;
@@ -524,12 +527,12 @@
     -webkit-user-select: text;
   }
   .feedback-card input[type="text"]:focus,
-  .feedback-card textarea:focus { border-color: var(--fg); }
+  .feedback-card textarea:focus { border-color: var(--border-strong); }
   .feedback-card textarea { min-height: 7rem; }
   .fb-attach-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .fb-attach-row button { padding: 0.45rem 0.9rem; font-size: 0.8rem; }
   .fb-previews { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .fb-preview { position: relative; width: 5rem; height: 4rem; border: 1px solid var(--line); border-radius: 0.35rem; overflow: hidden; }
+  .fb-preview { position: relative; width: 5rem; height: 4rem; border: 1px solid var(--border-subtle); border-radius: 0.35rem; overflow: hidden; }
   .fb-preview img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
   .lightbox {
     position: fixed;
@@ -564,7 +567,7 @@
   .fb-preview button { position: absolute; top: 2px; right: 2px; border: 0; background: rgba(0,0,0,.65); color: #fff; border-radius: 999px; width: 1.1rem; height: 1.1rem; padding: 0; font-size: 0.7rem; line-height: 1; }
   .fb-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.25rem; }
   .fb-actions button[type="submit"] { padding: 0.55rem 1.3rem; }
-  .fb-reports { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+  .fb-reports { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--border-subtle); }
   .fb-reports h3 { margin: 0 0 0.5rem; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
   .fb-reports ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; }
   .fb-reports a,
@@ -639,7 +642,7 @@
     width: 2.5rem;
     height: 2.25rem;
     padding: 0;
-    border: 1px solid var(--muted);
+    border: 1px solid var(--border-default);
     border-radius: 999px;
     color: var(--muted);
     transition: color 160ms ease, border-color 160ms ease;
@@ -647,7 +650,7 @@
   #corner-toggle svg { display: block; }
   #corner-toggle .icon-more { fill: currentColor; }
   #corner-toggle .icon-close { display: none; }
-  .corner.open #corner-toggle { color: var(--fg); border-color: var(--fg); }
+  .corner.open #corner-toggle { color: var(--fg); border-color: var(--border-strong); }
   .corner.open #corner-toggle .icon-more { display: none; }
   .corner.open #corner-toggle .icon-close { display: block; }
   .popover {
@@ -660,7 +663,7 @@
     overflow-y: auto;
     background: var(--bg);
     color: var(--fg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 0.5rem;
     padding: 1.1rem;
     letter-spacing: normal;
@@ -687,7 +690,7 @@
     min-width: 0;
     background: transparent;
     color: var(--muted);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 999px;
     padding: 0.5rem 0.9rem;
     font: inherit;
@@ -696,7 +699,7 @@
     -webkit-user-select: text;
     outline: none;
   }
-  .popover-row input:focus { border-color: var(--fg); }
+  .popover-row input:focus { border-color: var(--border-strong); }
   .popover-row input::placeholder { color: var(--muted); }
   .popover-row button {
     flex: none;
@@ -737,7 +740,7 @@
     padding: 0.6rem 1.4rem;
   }
   .undo-toast { right: calc(100% + 0.75rem); }
-  .edit-focus { left: calc(100% + 0.75rem); border-color: var(--line); }
+  .edit-focus { left: calc(100% + 0.75rem); border-color: var(--border-subtle); }
   .wait-actions button { font-size: 0.9rem; padding: 0.6rem 1.1rem; }
   .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
   @keyframes undo-in { from { opacity: 0; } }
@@ -758,7 +761,7 @@
     height: 2rem;
     display: grid;
     place-items: center;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 999px;
     cursor: pointer;
     color: var(--muted);
@@ -768,8 +771,8 @@
     transition: border-color 120ms ease, color 120ms ease;
   }
   .tool summary::-webkit-details-marker { display: none; }
-  .tool[open] summary { border-color: var(--fg); color: var(--fg); }
-  .tool summary:focus-visible { outline: none; border-color: var(--fg); color: var(--fg); }
+  .tool[open] summary { border-color: var(--border-strong); color: var(--fg); }
+  .tool summary:focus-visible { outline: none; border-color: var(--border-strong); color: var(--fg); }
   .tool summary svg { display: block; pointer-events: none; }
   .tool-panel {
     position: absolute;
@@ -781,7 +784,7 @@
     z-index: 30;
     background: var(--bg);
     color: var(--muted);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 0.5rem;
     padding: 0.85rem 1rem;
     font-size: 0.85rem;
@@ -796,7 +799,7 @@
     width: 3.8rem;
     background: transparent;
     color: var(--fg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 0.35rem;
     padding: 0.25rem 0.4rem;
     font: inherit;
@@ -806,7 +809,7 @@
     -webkit-user-select: text;
     outline: none;
   }
-  .settings-panel .default-row input:focus { border-color: var(--fg); }
+  .settings-panel .default-row input:focus { border-color: var(--border-strong); }
   .settings-panel .switch-row {
     display: flex;
     align-items: center;
@@ -821,7 +824,7 @@
     flex: none;
     width: 2rem;
     height: 1.15rem;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: 999px;
     background: transparent;
     transition: border-color 140ms ease, background 140ms ease;
@@ -848,7 +851,7 @@
     background: var(--bg);
     opacity: 1;
   }
-  .settings-panel .switch-row input:focus-visible + .switch { outline: none; border-color: var(--fg); }
+  .settings-panel .switch-row input:focus-visible + .switch { outline: none; border-color: var(--border-strong); }
   .settings-panel .switch-row input:focus-visible + .switch::after { background: var(--fg); opacity: 0.8; }
   .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -887,7 +890,7 @@
     .timer button:hover { background: transparent; color: var(--fg); }
     .corner-actions button:hover,
     #corner-toggle:hover { background: transparent; color: var(--fg); }
-    .tool summary:hover { border-color: var(--fg); color: var(--fg); }
+    .tool summary:hover { border-color: var(--border-strong); color: var(--fg); }
   }
 </style>
 </head>
