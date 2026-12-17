@@ -28,6 +28,7 @@
     --action-main-height: 2.9rem;
     --action-main-padding-x: 2.4rem;
     --action-main-font: clamp(1rem, 2vw, 1.25rem);
+    --relax-accent: #b8e986;
     color-scheme: dark;
   }
   /* no-JS fallback: follow the OS until the theme button sets an explicit choice */
@@ -37,6 +38,7 @@
       --fg: #0a0a0a;
       --muted: #6b6b6b;
       --line: #e2e2e2;
+      --relax-accent: #5b9a2b;
       color-scheme: light;
     }
   }
@@ -45,6 +47,7 @@
     --fg: #0a0a0a;
     --muted: #6b6b6b;
     --line: #e2e2e2;
+    --relax-accent: #5b9a2b;
     color-scheme: light;
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -341,6 +344,11 @@
     font-size: clamp(3rem, 12vw, 7rem);
     font-variant-numeric: tabular-nums;
   }
+  #wait-countdown.flash { animation: countdown-highlight 2200ms ease; }
+  @keyframes countdown-highlight {
+    0%, 100% { color: inherit; transform: scale(1); }
+    12%, 80% { color: var(--relax-accent); transform: scale(1.04); }
+  }
   .wait-eyebrow {
     color: var(--muted);
     font-size: 0.85rem;
@@ -437,8 +445,8 @@
     transition: transform 140ms ease, background 140ms ease, opacity 140ms ease;
   }
   #wait-alarm[aria-checked="true"] .switch {
-    border-color: #e5533d;
-    background: #e5533d;
+    border-color: var(--relax-accent);
+    background: var(--relax-accent);
   }
   #wait-alarm[aria-checked="true"] .switch::after {
     transform: translate(0.82rem, -50%);
@@ -800,7 +808,7 @@
     #focus #task, #task .strike, #focus #done,
     #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
-    .wait-peek, .wait-next { animation: none !important; }
+    .wait-peek, .wait-next, #wait-countdown.flash { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1257,7 +1265,7 @@
       <button id="edit-focus" class="edit-focus" type="button">edit</button>
     </div>
     <div class="focus-actions wait-actions" id="wait-actions" hidden>
-      <button id="wait-alarm" type="button" role="switch" aria-checked="false" aria-label="Alarm"><span>alarm</span><span class="switch" aria-hidden="true"></span></button>
+      <button id="wait-alarm" type="button" role="switch" aria-checked="false" aria-label="Chime when the next task starts"><span>chime</span><span class="switch" aria-hidden="true"></span></button>
       <button id="wait-now" type="button">start now</button>
       <button id="wait-edit" type="button">edit</button>
     </div>
@@ -3282,10 +3290,22 @@
     try { localStorage.setItem(ALARM_KEY, alarmEnabled ? '1' : '0'); } catch {}
     updateAlarmButton();
   }
+  let waitCountdownFlashTimeout = 0;
+  function flashWaitCountdown() {
+    clearTimeout(waitCountdownFlashTimeout);
+    els.waitCountdown.classList.remove('flash');
+    void els.waitCountdown.offsetWidth;
+    els.waitCountdown.classList.add('flash');
+    waitCountdownFlashTimeout = setTimeout(() => {
+      els.waitCountdown.classList.remove('flash');
+      waitCountdownFlashTimeout = 0;
+    }, 2200);
+  }
   function toggleWaitAlarm() {
     waitAlarmEnabled = !waitAlarmEnabled;
     if (waitAlarmEnabled) {
       ensureAudio();
+      flashWaitCountdown();
       requestNotificationPermission().then(() => {
         if (waitAlarmEnabled && waiting) updateCurrentPush();
       });
@@ -3330,6 +3350,9 @@
     peekTimeoutId = 0;
     clearTimeout(peekLeaveTimeoutId);
     peekLeaveTimeoutId = 0;
+    clearTimeout(waitCountdownFlashTimeout);
+    waitCountdownFlashTimeout = 0;
+    els.waitCountdown.classList.remove('flash');
     waiting = false;
     waitAnchorMs = 0;
     els.waitReveal.hidden = true;
