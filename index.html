@@ -201,15 +201,30 @@
     margin-top: 1.25rem;
   }
   .hint { color: var(--muted); font-size: 0.9rem; }
-  .summary {
+  .editor-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
     width: 100%;
-    margin: 0.65rem 0 0;
+    margin-top: 0.65rem;
+  }
+  .summary {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
     text-align: left;
     color: var(--muted);
     font-size: 0.8rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     line-height: 1.5;
+  }
+  .editor-meta .tools {
+    flex: none;
+    width: auto;
+    margin-top: 0;
+    justify-content: flex-end;
   }
   button {
     font: inherit;
@@ -999,8 +1014,9 @@
       <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="false"
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     </div>
-    <p class="summary" id="count"></p>
-    <div class="tools">
+    <div class="editor-meta">
+      <p class="summary" id="count"></p>
+      <div class="tools">
       <details class="tool">
         <summary aria-label="Help" title="Help">?</summary>
         <div class="tool-panel">
@@ -1014,7 +1030,8 @@
           </table>
           <p class="shortcuts"><code id="ready-key">⌘↵</code> ready · <code>↵</code> done · <code>⌫</code> / <code id="undo-key">⌘Z</code> undo · <code>esc</code> edit</p>
         </div>
-      </details>
+        </details>
+      </div>
     </div>
     <div class="actions">
       <button id="ready" class="primary" type="button">Ready</button>
