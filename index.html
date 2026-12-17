@@ -493,7 +493,8 @@
   .fb-reports { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
   .fb-reports h3 { margin: 0 0 0.5rem; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
   .fb-reports ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; }
-  .fb-reports a { color: var(--fg); text-decoration: underline; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
+  .fb-reports a,
+  .fb-actions .hint a { color: var(--fg); text-decoration: underline; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
   .screen-flash.fire { animation: screen-flash 1.3s ease; }
   @keyframes screen-flash {
     0%, 100% { opacity: 0; }
@@ -1862,7 +1863,13 @@
         els.fbStatus.textContent = res.status === 429 ? 'rate limit reached — try later' : 'could not send feedback';
         return;
       }
-      els.fbStatus.textContent = `created issue #${data.issue.number}`;
+      els.fbStatus.textContent = '';
+      const issueLink = document.createElement('a');
+      issueLink.href = String(data.issue.html_url || '');
+      issueLink.target = '_blank';
+      issueLink.rel = 'noopener noreferrer';
+      issueLink.textContent = `created issue #${data.issue.number}`;
+      els.fbStatus.appendChild(issueLink);
       els.feedbackForm.reset();
       fbImages = [];
       renderFeedbackPreviews();
