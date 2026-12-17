@@ -3557,9 +3557,20 @@
       els.task.style.fontSize = `${size}px`;
     }
   }
+  function syncTasksFromInput() {
+    const tasks = parse(els.input.value);
+    state.tasks = tasks.map((t) => t.done && t.actualSeconds == null
+      ? { ...t, actualSeconds: t.minutes ? Math.round(t.minutes * 60) : null }
+      : t);
+    const next = state.tasks.findIndex((t) => !t.done);
+    state.index = next === -1 ? state.tasks.length : next;
+    return state.tasks;
+  }
   function handleInput() {
     updateCount();
     updateShadows();
+    syncTasksFromInput();
+    save();
   }
   els.input.addEventListener('input', handleInput);
   els.input.addEventListener('scroll', syncShadowScroll, { passive: true });
@@ -3652,14 +3663,9 @@
   });
 
   els.ready.addEventListener('click', () => {
-    const tasks = parse(els.input.value);
-    if (!tasks.length) { els.input.focus(); return; }
-    state.tasks = tasks.map((t) => t.done && t.actualSeconds == null
-      ? { ...t, actualSeconds: t.minutes ? Math.round(t.minutes * 60) : null }
-      : t);
-    const next = state.tasks.findIndex((t) => !t.done);
-    state.index = next === -1 ? state.tasks.length : next;
+    const tasks = syncTasksFromInput();
     save();
+    if (!tasks.length) { els.input.focus(); return; }
     if (state.index >= state.tasks.length) show('finished');
     else renderFocus();
   });
