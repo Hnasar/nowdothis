@@ -941,6 +941,17 @@
   </div>
 </div>
 
+<div class="feedback-modal settings-modal" id="settings-modal" hidden>
+  <div class="feedback-card settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+    <div class="feedback-head">
+      <h2 id="settings-heading">Settings</h2>
+      <button id="settings-close" type="button" aria-label="Close settings" title="Close">×</button>
+    </div>
+    <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
+    <label class="switch-row"><span>show task in notification</span><input id="notify-show" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+  </div>
+</div>
+
 <div class="lightbox" id="lightbox" hidden>
   <img id="lightbox-img" alt="Attached image preview">
   <button id="lightbox-close" type="button" aria-label="Close image" title="Close">×</button>
@@ -1038,11 +1049,6 @@
     </div>
     <div class="hint" id="share-msg" role="status"></div>
   </div>
-  <div class="popover settings-panel" id="settings-pop" role="dialog" aria-label="Settings" hidden>
-    <div class="popover-title">Settings</div>
-    <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
-    <label class="switch-row"><span>show task in notification</span><input id="notify-show" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
-  </div>
   <div class="corner-actions" id="corner-actions" inert>
     <button id="theme" type="button" aria-label="Toggle light or dark mode"></button>
     <button id="share" type="button" aria-haspopup="dialog">share</button>
@@ -1077,7 +1083,7 @@
     timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'),
     timerNow: $('timer-now'), timerEnd: $('timer-end'), timerAllEnd: $('timer-all-end'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
-    settingsBtn: $('settings-btn'), settingsPop: $('settings-pop'),
+    settingsBtn: $('settings-btn'), settingsModal: $('settings-modal'), settingsClose: $('settings-close'),
     shareUrl: $('share-url'), shareCopy: $('share-copy'),
     editFocus: $('edit-focus'), waitEdit: $('wait-edit'),
     corner: $('corner'), cornerActions: $('corner-actions'), cornerToggle: $('corner-toggle'),
@@ -1604,18 +1610,24 @@
     }
   }
 
-  function openSettingsPopover() {
-    if (!els.sharePop.hidden) closeSharePopover();
-    els.settingsPop.hidden = false;
-    els.settingsBtn.setAttribute('aria-expanded', 'true');
+  function openSettingsModal() {
+    closeSharePopover();
+    setCornerOpen(false);
+    els.settingsModal.hidden = false;
+    els.defaultMin.focus();
   }
-  function closeSettingsPopover() {
-    els.settingsPop.hidden = true;
-    els.settingsBtn.setAttribute('aria-expanded', 'false');
+  function closeSettingsModal() {
+    const hadFocus = els.settingsModal.contains(document.activeElement);
+    els.settingsModal.hidden = true;
+    if (hadFocus) els.cornerToggle.focus();
   }
+  els.settingsClose.addEventListener('click', closeSettingsModal);
+  els.settingsModal.addEventListener('click', (e) => {
+    if (e.target === els.settingsModal) closeSettingsModal();
+  });
 
   async function openSharePopover() {
-    closeSettingsPopover();
+    closeSettingsModal();
     stopCameraScan();
     els.shareMsg.textContent = '';
     els.importMsg.textContent = '';
@@ -1655,8 +1667,8 @@
   });
   els.settingsBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (els.settingsPop.hidden) openSettingsPopover();
-    else closeSettingsPopover();
+    if (els.settingsModal.hidden) openSettingsModal();
+    else closeSettingsModal();
   });
   els.shareCopy.addEventListener('click', async () => {
     if (!els.shareUrl.value) return;
@@ -1694,7 +1706,6 @@
   window.addEventListener('pagehide', stopCameraIfActive);
   document.addEventListener('click', (e) => {
     if (!els.sharePop.hidden && !els.sharePop.contains(e.target) && e.target !== els.share) closeSharePopover();
-    if (!els.settingsPop.hidden && !els.settingsPop.contains(e.target) && !els.settingsBtn.contains(e.target)) closeSettingsPopover();
   });
   let escapeHandledDown = false;
   function handleEscapeKey(e) {
@@ -1717,10 +1728,10 @@
       closeSharePopover();
       return true;
     }
-    if (!els.settingsPop.hidden) {
+    if (!els.settingsModal.hidden) {
       e.preventDefault();
       e.stopPropagation();
-      closeSettingsPopover();
+      closeSettingsModal();
       return true;
     }
     const openDetails = document.querySelector('details.tool[open]');
@@ -1913,7 +1924,7 @@
 
   function openFeedbackModal() {
     closeSharePopover();
-    closeSettingsPopover();
+    closeSettingsModal();
     setCornerOpen(false);
     els.feedbackModal.hidden = false;
     els.fbStatus.textContent = '';
@@ -3190,7 +3201,7 @@
     if (els.cornerActions) els.cornerActions.inert = !open;
     if (!open) {
       closeSharePopover();
-      closeSettingsPopover();
+      closeSettingsModal();
     }
   }
   els.cornerToggle.addEventListener('click', (e) => {
@@ -3236,7 +3247,7 @@
   }
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing) return;
-    if (!els.feedbackModal.hidden) return;
+    if (!els.feedbackModal.hidden || !els.settingsModal.hidden) return;
     if (e.target === els.input) {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && els.list.classList.contains('active')) {
         e.preventDefault();
