@@ -129,6 +129,52 @@
     margin: 0 0 1rem;
     width: 100%;
   }
+  .list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    margin-bottom: 1rem;
+  }
+  .list-head .label {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    margin: 0;
+    align-self: center;
+  }
+  .history-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: none;
+  }
+  .history-nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--border-default);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.95rem;
+    line-height: 1;
+    transition: color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+  }
+  .history-nav button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .history-nav button:focus-visible {
+    outline: none;
+    border-color: var(--border-strong);
+    color: var(--fg);
+  }
+  .history-nav button:disabled:hover { background: transparent; color: var(--muted); }
   .editor {
     --ta-pad: 1.25rem;
     --ta-pad-right: 10.5rem;
@@ -1082,6 +1128,24 @@
     outline: none;
   }
   .settings-panel .default-row input:focus { border-color: var(--border-strong); }
+  .settings-panel .history-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.85rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  #clear-history {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 0.15rem 0.2rem;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .settings-panel .switch-row {
     display: flex;
     align-items: center;
@@ -1256,6 +1320,7 @@
       <button id="settings-close" type="button" aria-label="Close settings" title="Close">×</button>
     </div>
     <label class="default-row">default task time <input id="default-min" type="number" min="1" max="1440" step="1" inputmode="numeric" value="25" aria-label="Default task time in minutes"> min</label>
+    <div class="history-row"><span>history</span><button id="clear-history" type="button" hidden>clear</button></div>
     <label class="switch-row"><span>show task in notification</span><input id="notify-show" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
   </div>
 </div>
@@ -1267,7 +1332,13 @@
 
 <main>
   <section id="list" aria-label="Task list">
-    <p class="label">Now do this</p>
+    <div class="list-head">
+      <p class="label" id="list-label" aria-live="polite">Now do this</p>
+      <div class="history-nav" aria-label="List history">
+        <button id="history-prev" type="button" aria-label="Previous list" title="Previous list" disabled>←</button>
+        <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
+      </div>
+    </div>
     <div class="editor" id="editor">
       <div class="editor-shadows" aria-hidden="true"><div class="editor-shadows-inner" id="shadows-inner"></div></div>
       <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="false"
@@ -1277,6 +1348,7 @@
       <p class="summary" id="count"></p>
       <div class="meta-right">
         <button id="clear" type="button" hidden>clear</button>
+        <button id="history-current" class="primary ready-inline" type="button" hidden>current</button>
         <button id="ready" class="primary ready-inline" type="button">start</button>
         <div class="tools">
           <details class="tool">
@@ -1410,7 +1482,8 @@
     fbFile: $('fb-file'), fbPick: $('fb-pick'), fbCapture: $('fb-capture'), fbPreviews: $('fb-previews'),
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
-    defaultMin: $('default-min'), notifyShow: $('notify-show'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
+    defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
+    listLabel: $('list-label'), historyPrev: $('history-prev'), historyNext: $('history-next'), historyCurrent: $('history-current'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
     waitNow: $('wait-now'), waitAlarm: $('wait-alarm'), screenFlash: $('screen-flash'),
@@ -1424,6 +1497,7 @@
     $('undo-key').textContent = 'Ctrl+Z';
   }
   const KEY = 'nowdothis.v1';
+  const HISTORY_KEY = 'nowdothis.history.v1';
   const THEME_KEY = 'nowdothis.theme';
   const DEFAULT_KEY = 'nowdothis.defaultMinutes';
   const ALARM_KEY = 'nowdothis.alarm';
@@ -1484,6 +1558,8 @@
   let celebrationRaf = 0;
   let state = { tasks: [], index: 0 };
   let booting = true;
+  let historyPos = 0;
+  let liveEditorScrollTop = 0;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
   function b64url(bytes) {
@@ -1842,13 +1918,13 @@
     const tasks = await decodeTasks(payload);
     if (!tasks.length) throw new Error('empty list');
     if (!confirmImport(tasks)) return false;
+    archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
     const next = tasks.findIndex((t) => !t.done);
     state = { tasks, index: next === -1 ? tasks.length : next };
-    save();
     stopCameraScan();
     closeSharePopover();
-    if (state.index >= state.tasks.length) show('finished');
-    else renderFocus();
+    if (state.index >= state.tasks.length) { save(); show('finished'); }
+    else { renderFocus(); save(); }
     return true;
   }
 
@@ -1931,6 +2007,7 @@
   function openSettingsModal() {
     closeSharePopover();
     setCornerOpen(false);
+    updateHistoryNav();
     els.settingsModal.hidden = false;
     els.defaultMin.focus();
   }
@@ -2074,7 +2151,8 @@
     if (els.list.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
-      els.ready.click();
+      if (historyPos > 0) setHistoryPos(0);
+      else els.ready.click();
       return true;
     }
     return false;
@@ -2975,6 +3053,7 @@
               out.actualSeconds = typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) && t.actualSeconds >= 0
                 ? t.actualSeconds
                 : null;
+              if (typeof t.completedAt === 'number' && Number.isFinite(t.completedAt)) out.completedAt = t.completedAt;
             }
             return out.text ? out : null;
           }
@@ -2987,6 +3066,9 @@
       while (index < tasks.length && tasks[index].done) index++;
       state = { tasks, index };
       if (typeof raw.draft === 'string') state.draft = raw.draft;
+      if (typeof raw.runId === 'string' && raw.runId) state.runId = raw.runId;
+      if (typeof raw.runStartedAt === 'number' && raw.runStartedAt > 0) state.runStartedAt = raw.runStartedAt;
+      if (raw.runArchived) state.runArchived = true;
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) {
         state.timerIndex = Number.isInteger(raw.timerIndex) && raw.timerIndex >= 0 ? raw.timerIndex : index;
@@ -3104,6 +3186,219 @@
     }
     return raw;
   }
+  function newId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function normalizeHistoryRun(run) {
+    if (!run || typeof run !== 'object') return null;
+    if (typeof run.id !== 'string' || !run.id) return null;
+    const startedAt = Number(run.startedAt);
+    const endedAt = Number(run.endedAt);
+    if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) return null;
+    if (typeof run.draft !== 'string') return null;
+    const tasks = Array.isArray(run.tasks)
+      ? run.tasks
+        .filter((t) => t && typeof t === 'object' && typeof t.text === 'string')
+        .map((t) => ({
+          text: t.text,
+          minutes: typeof t.minutes === 'number' && Number.isFinite(t.minutes) && t.minutes > 0 ? Math.min(t.minutes, 24 * 60) : null,
+          done: !!t.done,
+          actualSeconds: typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) && t.actualSeconds >= 0 ? t.actualSeconds : null,
+          completedAt: typeof t.completedAt === 'number' && Number.isFinite(t.completedAt) ? t.completedAt : null,
+          resets: Number.isInteger(t.resets) && t.resets > 0 ? t.resets : 0,
+        }))
+      : [];
+    const totalTasks = Number.isFinite(run.totalTasks) ? Math.max(0, Math.round(run.totalTasks)) : tasks.length;
+    const completedTasks = Number.isFinite(run.completedTasks)
+      ? Math.max(0, Math.round(run.completedTasks))
+      : tasks.filter((t) => t.done).length;
+    const expectedMinutes = Number.isFinite(run.expectedMinutes) && run.expectedMinutes >= 0 ? run.expectedMinutes : 0;
+    const actualSeconds = Number.isFinite(run.actualSeconds) && run.actualSeconds >= 0 ? run.actualSeconds : 0;
+    return {
+      id: run.id,
+      startedAt,
+      endedAt,
+      completed: !!run.completed,
+      draft: run.draft,
+      totalTasks,
+      completedTasks,
+      expectedMinutes,
+      actualSeconds,
+      tasks,
+    };
+  }
+
+  function trimHistoryStore(store) {
+    const cutoff = Date.now() - 365 * 24 * 3600 * 1000;
+    let runs = store.runs
+      .filter((run) => run && Number.isFinite(run.endedAt) && run.endedAt >= cutoff)
+      .sort((a, b) => a.endedAt - b.endedAt);
+    while (runs.length > 100) runs.shift();
+    let totalCompleted = runs.reduce((n, run) => n + (Number(run.completedTasks) || 0), 0);
+    while (runs.length && totalCompleted > 500) {
+      const removed = runs.shift();
+      totalCompleted -= Number(removed.completedTasks) || 0;
+    }
+    return { version: 1, runs };
+  }
+
+  function loadHistoryStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || 'null');
+      if (!raw || raw.version !== 1 || !Array.isArray(raw.runs)) return { version: 1, runs: [] };
+      const runs = raw.runs.map(normalizeHistoryRun).filter(Boolean);
+      return trimHistoryStore({ version: 1, runs });
+    } catch {
+      return { version: 1, runs: [] };
+    }
+  }
+
+  function saveHistoryStore(store) {
+    const trimmed = trimHistoryStore(store);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed)); } catch {}
+    return trimmed;
+  }
+
+  function updateHistoryNav() {
+    const runs = loadHistoryStore().runs;
+    if (historyPos > runs.length) historyPos = runs.length;
+    els.historyPrev.disabled = historyPos >= runs.length;
+    els.historyNext.disabled = historyPos <= 0;
+    els.clearHistory.hidden = runs.length === 0;
+  }
+
+  function formatHistoryWhen(ms) {
+    const d = new Date(ms);
+    const now = new Date();
+    const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    let dayLabel;
+    if (sameDay(d, now)) dayLabel = 'Today';
+    else if (sameDay(d, yesterday)) dayLabel = 'Yesterday';
+    else {
+      const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+      if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+      dayLabel = new Intl.DateTimeFormat(undefined, opts).format(d);
+    }
+    return `${dayLabel}, ${shortTimeFmt.format(d)}`;
+  }
+
+  function buildHistoryRun(completed) {
+    const tasks = state.tasks.map((t) => ({
+      text: t.text,
+      minutes: t.minutes || null,
+      done: !!t.done,
+      actualSeconds: typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) ? t.actualSeconds : null,
+      completedAt: typeof t.completedAt === 'number' && Number.isFinite(t.completedAt) ? t.completedAt : null,
+      resets: t.resets || 0,
+    }));
+    const completedTasks = tasks.filter((t) => t.done).length;
+    const expectedMinutes = state.tasks.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
+    const actualSeconds = tasks.reduce((sum, t) => sum + (t.done && t.actualSeconds ? t.actualSeconds : 0), 0);
+    const endedAt = Date.now();
+    return {
+      id: state.runId || newId(),
+      startedAt: state.runStartedAt || endedAt,
+      endedAt,
+      completed: !!completed,
+      draft: editorTextFromState(),
+      totalTasks: tasks.length,
+      completedTasks,
+      expectedMinutes,
+      actualSeconds,
+      tasks,
+    };
+  }
+
+  function archiveCurrentRun(completed) {
+    if (!state.runId || !state.tasks.length || state.runArchived) return null;
+    const completedTasks = state.tasks.filter((t) => t.done).length;
+    if (!completedTasks) return null;
+    const store = loadHistoryStore();
+    if (store.runs.some((run) => run.id === state.runId)) {
+      state.runArchived = true;
+      save();
+      return null;
+    }
+    const run = buildHistoryRun(completed);
+    store.runs.push(run);
+    saveHistoryStore(store);
+    state.runArchived = true;
+    save();
+    updateHistoryNav();
+    return run;
+  }
+
+  function removeHistoryRun(id) {
+    if (!id) return;
+    const store = loadHistoryStore();
+    const runs = store.runs.filter((run) => run.id !== id);
+    if (runs.length === store.runs.length) return;
+    saveHistoryStore({ version: 1, runs });
+    updateHistoryNav();
+  }
+
+  function ensureLiveRun() {
+    if (!state.tasks.some((t) => t && !t.done)) return;
+    if (!state.runId || state.runArchived) {
+      state.runId = newId();
+      state.runStartedAt = Date.now();
+      delete state.runArchived;
+      return;
+    }
+    const store = loadHistoryStore();
+    if (store.runs.some((run) => run.id === state.runId)) {
+      state.runId = newId();
+      state.runStartedAt = Date.now();
+      delete state.runArchived;
+    } else if (!state.runStartedAt) {
+      state.runStartedAt = Date.now();
+    }
+  }
+
+  function historySummaryText(run) {
+    const actual = formatHrMin((run.actualSeconds || 0) / 60);
+    if (run.completed) {
+      return `${run.completedTasks} ${run.completedTasks === 1 ? 'task' : 'tasks'} / ${formatHrMin(run.expectedMinutes)} planned / ${actual} actual`;
+    }
+    return `${run.completedTasks} of ${run.totalTasks} tasks / ${actual} actual`;
+  }
+
+  function renderHistoryRun(run) {
+    els.input.readOnly = true;
+    els.input.value = run.draft;
+    els.input.blur();
+    els.editor.scrollTop = 0;
+    els.listLabel.textContent = `Past list · ${formatHistoryWhen(run.endedAt)}`;
+    els.ready.hidden = true;
+    els.clear.hidden = true;
+    els.historyCurrent.hidden = false;
+    els.count.textContent = historySummaryText(run);
+    updateShadows();
+  }
+
+  function setHistoryPos(pos) {
+    const runs = loadHistoryStore().runs;
+    const nextPos = Math.max(0, Math.min(pos, runs.length));
+    if (nextPos > 0 && historyPos === 0) liveEditorScrollTop = els.editor.scrollTop;
+    historyPos = nextPos;
+    if (historyPos === 0) {
+      renderList();
+      els.editor.scrollTop = liveEditorScrollTop;
+      return;
+    }
+    renderHistoryRun(runs[runs.length - historyPos]);
+    updateHistoryNav();
+  }
+
+  function goLiveFromHistory() {
+    if (historyPos <= 0) return;
+    setHistoryPos(0);
+  }
+
   function editorTextFromState() {
     const draft = typeof state.draft === 'string' ? state.draft : null;
     if (draft == null) return state.tasks.map(taskLine).join('\n');
@@ -3125,12 +3420,18 @@
     return lines.join('\n');
   }
   function renderList() {
+    historyPos = 0;
     const text = editorTextFromState();
     state.draft = text;
+    els.input.readOnly = false;
     els.input.value = text;
+    els.listLabel.textContent = 'Now do this';
+    els.historyCurrent.hidden = true;
+    els.ready.hidden = false;
     updateCount();
     show('list');
     updateShadows();
+    updateHistoryNav();
     els.input.focus();
   }
 
@@ -3146,7 +3447,7 @@
     els.count.textContent = `${open.length} ${open.length === 1 ? 'task' : 'tasks'} / ${durationLabel} / until ${shortTimeFmt.format(end)}`;
   }
   setInterval(() => {
-    if (els.list.classList.contains('active')) updateCount();
+    if (els.list.classList.contains('active') && historyPos === 0) updateCount();
   }, 10000);
 
   let pushEpoch = 0;
@@ -3680,6 +3981,7 @@
     els.focus.classList.remove('quick');
     void els.focus.offsetWidth;
     const task = currentTask();
+    ensureLiveRun();
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     show('focus');
     if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
@@ -3728,6 +4030,7 @@
     return state.tasks;
   }
   function handleInput() {
+    if (historyPos > 0) return;
     updateCount();
     updateShadows();
     syncTasksFromInput();
@@ -3829,10 +4132,16 @@
       delete state.timerIndex;
       delete state.alarmFired;
     }
+    if (!tasks.length) { save(); els.input.focus(); return; }
+    if (state.index >= state.tasks.length) {
+      archiveCurrentRun(true);
+      save();
+      show('finished');
+      return;
+    }
+    ensureLiveRun();
     save();
-    if (!tasks.length) { els.input.focus(); return; }
-    if (state.index >= state.tasks.length) show('finished');
-    else renderFocus();
+    renderFocus();
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let shuffleId = 0;
@@ -3874,12 +4183,18 @@
   function completeCurrentTask() {
     const task = currentTask();
     const now = Date.now();
+    if (!state.runId) {
+      state.runId = newId();
+      state.runStartedAt = now;
+    }
     task.accumulatedSeconds = taskElapsedSeconds(task, now);
     task.actualSeconds = task.accumulatedSeconds;
+    task.completedAt = now;
     task.done = true;
     freezeTimer();
     state.index = nextOpenIndex(state.index + 1);
     save();
+    if (state.index >= state.tasks.length) archiveCurrentRun(true);
   }
 
   let undoTimeout = 0;
@@ -3925,6 +4240,11 @@
     lastDoneAt = 0;
     hideUndoToast();
     if (state.index <= 0) return;
+    const wasFinished = state.index >= state.tasks.length;
+    if (wasFinished) {
+      removeHistoryRun(state.runId);
+      delete state.runArchived;
+    }
     const fromFocus = els.focus.classList.contains('active');
     if (fromFocus && !waiting) leaveTaskGhost('down');
     else clearGhost();
@@ -3933,6 +4253,7 @@
     if (task.done) {
       delete task.done;
       delete task.actualSeconds;
+      delete task.completedAt;
     }
     freezeTimer();
     stopWaiting();
@@ -4001,7 +4322,9 @@
   els.finishedUndo.addEventListener('click', undoTask);
   els.finishedEdit.addEventListener('click', goEdit);
   els.clear.addEventListener('click', () => {
+    if (historyPos > 0) return;
     if (!els.input.value.trim() || !confirm('Clear this list?')) return;
+    archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
     state = { tasks: [], index: 0 };
     save();
     renderList();
@@ -4011,18 +4334,61 @@
       renderList();
       return;
     }
+    archiveCurrentRun(true);
     const tasks = state.tasks.map((task) => {
       const copy = { ...task };
       delete copy.done;
       delete copy.actualSeconds;
+      delete copy.completedAt;
       delete copy.accumulatedSeconds;
       delete copy.resets;
       delete copy.skipWait;
       return copy;
     });
     state = { tasks, index: 0, draft: state.draft };
-    save();
     renderFocus();
+    save();
+  });
+
+  els.clearHistory.addEventListener('click', () => {
+    if (!confirm('Clear all history?')) return;
+    try { localStorage.removeItem(HISTORY_KEY); } catch {}
+    if (historyPos > 0) {
+      renderList();
+      return;
+    }
+    updateHistoryNav();
+  });
+  els.historyPrev.addEventListener('click', () => {
+    if (!els.list.classList.contains('active')) return;
+    if (historyPos < loadHistoryStore().runs.length) setHistoryPos(historyPos + 1);
+  });
+  els.historyNext.addEventListener('click', () => {
+    if (!els.list.classList.contains('active')) return;
+    if (historyPos > 0) setHistoryPos(historyPos - 1);
+  });
+  els.historyCurrent.addEventListener('click', goLiveFromHistory);
+  document.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (!els.list.classList.contains('active')) return;
+    if (!els.lightbox.hidden || !els.feedbackModal.hidden || !els.settingsModal.hidden) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    e.preventDefault();
+    if (e.key === 'ArrowLeft') els.historyPrev.click();
+    else els.historyNext.click();
+  });
+  window.addEventListener('storage', (e) => {
+    if (e.key !== HISTORY_KEY && e.key !== null) return;
+    if (historyPos > 0 && els.list.classList.contains('active')) {
+      const runs = loadHistoryStore().runs;
+      const nextPos = Math.min(historyPos, runs.length);
+      historyPos = nextPos;
+      if (historyPos === 0) renderList();
+      else renderHistoryRun(runs[runs.length - historyPos]);
+    }
+    updateHistoryNav();
   });
 
   function isInteractiveTarget(target) {
@@ -4200,11 +4566,11 @@
       }
       if (!state.tasks.length || confirmImport(tasks)) {
         history.replaceState(null, '', location.pathname);
+        archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
         const next = tasks.findIndex((t) => !t.done);
         state = { tasks, index: next === -1 ? tasks.length : next };
-        save();
-        if (state.index >= state.tasks.length) show('finished');
-        else renderFocus();
+        if (state.index >= state.tasks.length) { save(); show('finished'); }
+        else { renderFocus(); save(); }
       } else {
         history.replaceState(null, '', location.pathname);
         renderList();
@@ -4216,6 +4582,7 @@
   } else if (!state.tasks.length) renderList();
   else if (state.index >= state.tasks.length) show('finished');
   else renderFocus();
+  updateHistoryNav();
   booting = false;
 
   for (const eventName of ['gesturestart', 'gesturechange', 'gestureend']) {

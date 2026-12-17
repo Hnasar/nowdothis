@@ -1,0 +1,168 @@
+import { test, expect } from '@playwright/test';
+
+async function openTray(page) {
+  const corner = page.locator('#corner');
+  if (!(await corner.evaluate((el) => el.classList.contains('open')))) {
+    await page.locator('#corner-toggle').click();
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#list')).toHaveClass(/active/);
+});
+
+test('back/forward arrows browse past runs and preserve the live draft', async ({ page }) => {
+  await page.locator('#input').fill('one - 1\ntwo - 1');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('two');
+  await page.waitForTimeout(300);
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+
+  await page.locator('#finished-restart').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#history-prev')).toBeEnabled();
+  await expect(page.locator('#history-next')).toBeDisabled();
+
+  await page.locator('#input').fill('fresh live draft - 5');
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+  await expect(page.locator('#input')).toHaveValue(/\[x\] one - 1/);
+  await expect(page.locator('#input')).toHaveValue(/\[x\] two - 1/);
+  await expect(page.locator('#count')).toContainText('2 tasks');
+  await expect(page.locator('#count')).toContainText('planned');
+  await expect(page.locator('#count')).toContainText('actual');
+  await expect(page.locator('#ready')).toBeHidden();
+  await expect(page.locator('#clear')).toBeHidden();
+  await expect(page.locator('#history-current')).toBeVisible();
+  await expect(page.locator('#history-prev')).toBeDisabled();
+  await expect(page.locator('#history-next')).toBeEnabled();
+
+  await page.locator('#history-next').click();
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
+  await expect(page.locator('#input')).toHaveValue('fresh live draft - 5');
+  await expect(page.locator('#ready')).toBeVisible();
+  await expect(page.locator('#history-current')).toBeHidden();
+  await expect(page.locator('#history-prev')).toBeEnabled();
+  await expect(page.locator('#history-next')).toBeDisabled();
+
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+});
+
+test('undo from the finished screen removes the archived run', async ({ page }) => {
+  await page.locator('#input').fill('solo - 1');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs.length);
+  expect(before).toBe(1);
+
+  await page.locator('#finished-undo').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs.length);
+  expect(after).toBe(0);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#history-prev')).toBeDisabled();
+  await expect(page.locator('#history-next')).toBeDisabled();
+});
+
+test('replacing a partially completed list archives a partial run', async ({ page }) => {
+  await page.locator('#input').fill('replacement - 5');
+  await openTray(page);
+  await page.locator('#share').click();
+  const shareUrl = page.locator('#share-url');
+  await expect(shareUrl).toHaveValue(/^https:\/\/hnasar\.github\.io\/nowdothis\/#l=/);
+  const url = await shareUrl.inputValue();
+  await page.keyboard.press('Escape');
+
+  await page.locator('#input').fill('one - 5\ntwo - 5');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('two');
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+
+  await openTray(page);
+  await page.locator('#share').click();
+  await page.locator('#import-url').fill(url);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#import-btn').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('replacement');
+  await page.locator('#edit-focus').click();
+
+  await expect(page.locator('#history-prev')).toBeEnabled();
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#input')).toHaveValue(/\[x\] one - 5/);
+  await expect(page.locator('#input')).toHaveValue(/\ntwo - 5/);
+  await expect(page.locator('#count')).toContainText('1 of 2 tasks');
+  const run = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.at(-1));
+  expect(run.completed).toBe(false);
+  expect(run.completedTasks).toBe(1);
+  expect(run.totalTasks).toBe(2);
+});
+
+test('settings clear history empties history without touching the live list', async ({ page }) => {
+  await page.locator('#input').fill('kept - 1');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.locator('#finished-edit').click();
+  await expect(page.locator('#history-prev')).toBeEnabled();
+
+  await openTray(page);
+  await page.locator('#settings-btn').click();
+  await expect(page.locator('#settings-modal')).toBeVisible();
+  await expect(page.locator('#clear-history')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#clear-history').click();
+  await expect(page.locator('#settings-modal')).toBeVisible();
+  await expect(page.locator('#clear-history')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settings-modal')).toBeHidden();
+  await expect(page.locator('#history-prev')).toBeDisabled();
+  await expect(page.locator('#history-next')).toBeDisabled();
+  await expect(page.locator('#input')).toHaveValue(/\[x\] kept - 1/);
+  await expect(page.locator('#ready')).toBeVisible();
+  await page.locator('#ready').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
+  await page.locator('#finished-edit').click();
+  await expect(page.locator('#history-prev')).toBeDisabled();
+});
+
+test('history survives reload, and malformed history falls back safely', async ({ page }) => {
+  await page.locator('#input').fill('persist - 1');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.reload();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.locator('#finished-edit').click();
+  await expect(page.locator('#history-prev')).toBeEnabled();
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#input')).toHaveValue(/\[x\] persist - 1/);
+
+  await page.evaluate(() => {
+    localStorage.removeItem('nowdothis.v1');
+    localStorage.setItem('nowdothis.history.v1', '{not json');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#history-prev')).toBeDisabled();
+  await expect(page.locator('#history-next')).toBeDisabled();
+});
