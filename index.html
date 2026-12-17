@@ -1776,7 +1776,75 @@
 
   // ---- feedback ----
   const SUBMITTER_KEY = 'nowdothis.submitterId';
+  const FB_DRAFT_KEY = 'nowdothis.feedbackDraft';
+  const FB_DB_NAME = 'nowdothis-feedback';
   let fbImages = [];
+
+  function saveFeedbackDraft() {
+    const checked = els.feedbackForm.querySelector('input[name="fb-category"]:checked');
+    try {
+      localStorage.setItem(FB_DRAFT_KEY, JSON.stringify({
+        category: checked ? checked.value : 'bug',
+        title: els.fbTitle.value,
+        body: els.fbBody.value,
+      }));
+    } catch {}
+  }
+  function restoreFeedbackDraft() {
+    try {
+      const draft = JSON.parse(localStorage.getItem(FB_DRAFT_KEY) || 'null');
+      if (!draft || typeof draft !== 'object') return;
+      const radio = els.feedbackForm.querySelector(`input[name="fb-category"][value="${draft.category === 'feature' ? 'feature' : 'bug'}"]`);
+      if (radio) radio.checked = true;
+      if (typeof draft.title === 'string') els.fbTitle.value = draft.title.slice(0, 120);
+      if (typeof draft.body === 'string') els.fbBody.value = draft.body.slice(0, 4000);
+    } catch {}
+  }
+  function clearFeedbackDraft() {
+    try { localStorage.removeItem(FB_DRAFT_KEY); } catch {}
+  }
+  function feedbackDb() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) { reject(new Error('no indexedDB')); return; }
+      const req = indexedDB.open(FB_DB_NAME, 1);
+      req.onupgradeneeded = () => { req.result.createObjectStore('images'); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function saveFeedbackImages() {
+    try {
+      const db = await feedbackDb();
+      const tx = db.transaction('images', 'readwrite');
+      const store = tx.objectStore('images');
+      store.clear();
+      fbImages.forEach((file, i) => store.put(file, i));
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    } catch {}
+  }
+  async function clearFeedbackImages() {
+    try {
+      const db = await feedbackDb();
+      const tx = db.transaction('images', 'readwrite');
+      tx.objectStore('images').clear();
+      await new Promise((resolve) => { tx.oncomplete = resolve; tx.onerror = resolve; });
+    } catch {}
+  }
+  async function restoreFeedbackImages() {
+    try {
+      const db = await feedbackDb();
+      const tx = db.transaction('images', 'readonly');
+      const req = tx.objectStore('images').getAll();
+      const files = await new Promise((resolve) => {
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => resolve([]);
+      });
+      if (!fbImages.length && files.length) {
+        fbImages = files.slice(0, 2).filter((f) => f instanceof Blob);
+        renderFeedbackPreviews();
+      }
+    } catch {}
+  }
 
   function getSubmitterId() {
     let id = null;
@@ -1836,6 +1904,7 @@
       remove.addEventListener('click', () => {
         fbImages.splice(i, 1);
         renderFeedbackPreviews();
+        saveFeedbackImages();
       });
       wrap.append(img, remove);
       els.fbPreviews.appendChild(wrap);
@@ -1860,6 +1929,7 @@
       els.fbStatus.textContent = '';
     }
     renderFeedbackPreviews();
+    saveFeedbackImages();
   }
 
   function imageExtensionSafe(type) {
@@ -1934,10 +2004,18 @@
 
   function closeFeedbackModal() {
     closeLightbox();
+    saveFeedbackDraft();
     els.feedbackModal.hidden = true;
     els.cornerToggle.focus();
   }
 
+  els.fbTitle.addEventListener('input', saveFeedbackDraft);
+  els.fbBody.addEventListener('input', saveFeedbackDraft);
+  for (const radio of els.feedbackForm.querySelectorAll('input[name="fb-category"]')) {
+    radio.addEventListener('change', saveFeedbackDraft);
+  }
+  restoreFeedbackDraft();
+  restoreFeedbackImages();
   els.feedbackBtn.addEventListener('click', openFeedbackModal);
   els.feedbackClose.addEventListener('click', closeFeedbackModal);
   els.feedbackModal.addEventListener('click', (e) => {
@@ -2023,6 +2101,8 @@
       els.feedbackForm.reset();
       fbImages = [];
       renderFeedbackPreviews();
+      clearFeedbackDraft();
+      clearFeedbackImages();
       loadFeedbackReports();
     } catch {
       els.fbStatus.textContent = 'could not send feedback';
