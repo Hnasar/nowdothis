@@ -1215,25 +1215,15 @@
     #corner-toggle { width: 2.25rem; height: 2.25rem; padding: 0; }
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
-    .shadow-time {
-      font-size: 0.64rem;
-      right: calc(var(--ta-pad) - var(--ta-pad-right) + var(--wrap-indent));
-    }
-    .shadow-line {
-      --wrap-indent: calc(var(--ta-font) * 1.2);
-      padding-left: var(--wrap-indent);
-      text-indent: calc(-1 * var(--wrap-indent));
-      margin-right: calc(-1 * var(--wrap-indent));
-    }
+    .shadow-time { font-size: 0.64rem; }
     .shadow-line .wrap-mark {
       display: block;
       position: absolute;
-      left: 0;
+      left: -0.75rem;
       transform: translateY(-50%);
       color: var(--muted);
       font-size: 0.72em;
       line-height: 1;
-      text-indent: 0;
       opacity: 0.65;
       pointer-events: none;
     }

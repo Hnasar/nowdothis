@@ -165,7 +165,7 @@ test.describe('mobile', () => {
     expect(fits).toBe(true);
   });
 
-  test('wrapped lines get continuation arrows and indented text', async ({ page }) => {
+  test('wrapped lines get continuation arrows without shifting text', async ({ page }) => {
     const line = 'write a very long task that definitely wraps across several lines on a narrow screen';
     await page.locator('#input').fill(`${line}\nnext task`);
     await expect(page.locator('.wrap-mark')).not.toHaveCount(0);
@@ -173,10 +173,16 @@ test.describe('mobile', () => {
       const text = document.querySelector('.shadow-line .shadow-text');
       const range = document.createRange();
       range.selectNodeContents(text);
-      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
-      return rects.map((r) => Math.round(r.left));
+      const byLine = new Map();
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const top = Math.round(rect.top);
+        const left = Math.round(rect.left);
+        if (!byLine.has(top) || left < byLine.get(top)) byLine.set(top, left);
+      }
+      return [...byLine.values()];
     });
     expect(lefts.length).toBeGreaterThan(1);
-    expect(lefts[lefts.length - 1]).toBeGreaterThan(lefts[0]);
+    expect(new Set(lefts).size).toBe(1);
   });
 });
