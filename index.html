@@ -285,8 +285,9 @@
     width: fit-content;
     max-width: min(22ch, 100%);
     transform-origin: center 65%;
-    animation: task-leave 420ms cubic-bezier(.22,.8,.3,1) forwards;
   }
+  .task-ghost.up h1 { animation: task-leave-up 380ms cubic-bezier(.22,.8,.3,1) forwards; }
+  .task-ghost.down h1 { animation: task-leave-down 380ms cubic-bezier(.22,.8,.3,1) forwards; }
   .task-ghost .strike {
     position: absolute;
     left: -0.03em;
@@ -297,12 +298,17 @@
     border-radius: 0.1em;
     transform: scaleX(0);
     transform-origin: left center;
-    animation: strike 240ms cubic-bezier(.25,.8,.3,1) forwards;
   }
-  @keyframes task-leave {
+  .task-ghost.up .strike { animation: strike 240ms cubic-bezier(.25,.8,.3,1) forwards; }
+  @keyframes task-leave-up {
     0% { opacity: 1; transform: translateY(0) rotateX(0deg); }
-    38% { opacity: 1; }
-    100% { opacity: 0; transform: translateY(-0.85em) rotateX(-45deg); }
+    35% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-1.4em) rotateX(-40deg); }
+  }
+  @keyframes task-leave-down {
+    0% { opacity: 1; transform: translateY(0) rotateX(0deg); }
+    35% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(1.4em) rotateX(40deg); }
   }
   .wait-countdown {
     margin: 0;
@@ -397,9 +403,15 @@
   }
   #focus.celebrating #done { animation: press 160ms ease; }
   @keyframes press { 50% { transform: scale(0.94); } }
-  #focus.enter #task { animation: task-enter 420ms cubic-bezier(.22,.8,.3,1); }
-  @keyframes task-enter {
-    0% { opacity: 0; transform: translateY(0.8em) rotateX(45deg); }
+  #focus.enter #task { animation: task-enter-up 380ms cubic-bezier(.22,.8,.3,1) 200ms both; }
+  #focus.enter.reverse #task { animation-name: task-enter-down; }
+  @keyframes task-enter-up {
+    0% { opacity: 0; transform: translateY(1.4em) rotateX(40deg); }
+    40% { opacity: 1; }
+    100% { opacity: 1; transform: translateY(0) rotateX(0deg); }
+  }
+  @keyframes task-enter-down {
+    0% { opacity: 0; transform: translateY(-1.4em) rotateX(-40deg); }
     40% { opacity: 1; }
     100% { opacity: 1; transform: translateY(0) rotateX(0deg); }
   }
@@ -3206,7 +3218,7 @@
       scheduleWaitTimeout();
     }
   }
-  function beginFocusTask(task, restoreAt = 0) {
+  function beginFocusTask(task, restoreAt = 0, reverse = false) {
     stopWaiting();
     els.task.hidden = false;
     els.waitLabel.hidden = true;
@@ -3223,15 +3235,16 @@
     els.task.dataset.size = len > 80 ? 'long' : len > 40 ? 'medium' : 'short';
     show('focus');
     fitTaskFont();
-    els.focus.classList.remove('enter');
+    els.focus.classList.remove('enter', 'reverse');
     if (!booting) {
       void els.focus.offsetWidth;
       els.focus.classList.add('enter');
+      if (reverse) els.focus.classList.add('reverse');
     }
     startTimer(task, !restoreAt && !booting, restoreAt);
     if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.done.focus();
   }
-  function renderFocus() {
+  function renderFocus(reverse = false) {
     if (state.index >= state.tasks.length) {
       show('finished');
       return;
@@ -3244,7 +3257,7 @@
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     show('focus');
     if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
-      beginFocusTask(task, state.timerStartedAt);
+      beginFocusTask(task, state.timerStartedAt, reverse);
       return;
     }
     const savedWait = typeof state.waitUntil === 'number' && state.waitUntil > 0 ? state.waitUntil : 0;
@@ -3254,14 +3267,14 @@
         startWaiting(task, anchor);
         return;
       }
-      beginFocusTask(task);
+      beginFocusTask(task, 0, reverse);
       if (savedWait && alarmEnabled) {
         const message = alarmCopy('start', task.text);
         triggerAlarm(message.title, message.body, alarmTag(savedWait));
       }
       return;
     }
-    beginFocusTask(task);
+    beginFocusTask(task, 0, reverse);
   }
 
   function fitTaskFont() {
@@ -3345,7 +3358,7 @@
       activeGhost = null;
     }
   }
-  function leaveTaskGhost() {
+  function leaveTaskGhost(direction = 'up') {
     clearGhost();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const clone = els.task.cloneNode(true);
@@ -3353,7 +3366,7 @@
     clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
     clone.style.fontSize = getComputedStyle(els.task).fontSize;
     const ghost = document.createElement('div');
-    ghost.className = 'task-ghost';
+    ghost.className = `task-ghost ${direction === 'down' ? 'down' : 'up'}`;
     ghost.setAttribute('aria-hidden', 'true');
     ghost.appendChild(clone);
     els.taskSlot.appendChild(ghost);
@@ -3363,7 +3376,7 @@
         ghost.remove();
         activeGhost = null;
       }
-    }, 450);
+    }, 420);
   }
 
   function nextOpenIndex(from = state.index) {
@@ -3400,9 +3413,11 @@
     clearTimeout(shuffleId);
     shuffleId = 0;
     lastDoneAt = 0;
-    clearGhost();
     hideUndoToast();
     if (state.index <= 0) return;
+    const fromFocus = els.focus.classList.contains('active');
+    if (fromFocus && !waiting) leaveTaskGhost('down');
+    else clearGhost();
     state.index--;
     const task = currentTask();
     if (task.done) {
@@ -3412,7 +3427,7 @@
     freezeTimer();
     stopWaiting();
     save();
-    renderFocus();
+    renderFocus(true);
     if (state.index > 0) showUndoToast();
   }
 
