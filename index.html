@@ -129,39 +129,51 @@
     --ta-font: clamp(1.15rem, 2.4vw, 1.6rem);
     position: relative;
     width: 100%;
+    height: min(18rem, 46vh);
+    height: min(18rem, 46dvh);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
+    transition: border-color 120ms ease;
   }
+  .editor:focus-within { border-color: var(--border-strong); }
   textarea {
     position: relative;
     z-index: 1;
     display: block;
     width: 100%;
-    min-height: min(18rem, 46vh);
-    min-height: min(18rem, 46dvh);
+    height: auto;
+    min-height: 100%;
     resize: none;
+    overflow: hidden;
     background: transparent;
     color: transparent;
     -webkit-text-fill-color: transparent;
     caret-color: var(--fg);
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.5rem;
+    border: 0;
+    border-radius: 0;
     padding: var(--ta-pad);
     padding-right: var(--ta-pad-right);
     font: inherit;
     font-size: var(--ta-font);
     line-height: 1.5;
     outline: none;
-    transition: border-color 120ms ease;
+    touch-action: pan-y;
   }
   textarea { user-select: text; -webkit-user-select: text; }
   textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 1; }
-  textarea:focus { border-color: var(--border-strong); }
   .editor-shadows {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    min-height: 100%;
     z-index: 2;
-    overflow: hidden;
-    border: 1px solid transparent;
-    border-radius: 0.5rem;
+    contain: layout style;
     pointer-events: none;
   }
   .editor-shadows-inner {
@@ -176,7 +188,6 @@
     word-break: break-word;
     user-select: none;
     -webkit-user-select: none;
-    will-change: transform;
   }
   .shadow-line { position: relative; min-height: 1.5em; }
   .shadow-line.done { color: var(--muted); opacity: 1; }
@@ -1133,10 +1144,15 @@
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
     .shadow-time { font-size: 0.64rem; }
+    .shadow-line {
+      padding-left: 1.2em;
+      text-indent: -1.2em;
+      margin-right: -1.2em;
+    }
     .shadow-line .wrap-mark {
       display: block;
       position: absolute;
-      left: -0.75rem;
+      left: 0;
       transform: translateY(-50%);
       color: var(--muted);
       font-size: 0.72em;
@@ -1362,7 +1378,7 @@
     list: $('list'), focus: $('focus'), finished: $('finished'),
     finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
     finishedEdit: $('finished-edit'), finishedRestart: $('finished-restart'),
-    input: $('input'), ready: $('ready'), clear: $('clear'), task: $('task'), taskText: $('task-text'), done: $('done'),
+    editor: $('editor'), input: $('input'), ready: $('ready'), clear: $('clear'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
     meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
@@ -2881,8 +2897,6 @@
       els.shadowsInner.style.setProperty('--shadow-start-w', `${Math.ceil(maxStart)}px`);
       els.shadowsInner.style.setProperty('--shadow-end-w', `${Math.ceil(maxEnd)}px`);
     }
-    const gutter = Math.max(0, els.input.offsetWidth - els.input.clientWidth - 2);
-    els.shadowsInner.style.paddingRight = `calc(var(--ta-pad-right) + ${gutter}px)`;
     if (matchMedia('(max-width: 600px)').matches) {
       const range = document.createRange();
       for (const { div, text } of textNodes) {
@@ -2907,11 +2921,14 @@
         }
       }
     }
-    syncShadowScroll();
+    fitInputHeight();
   }
 
-  function syncShadowScroll() {
-    els.shadowsInner.style.transform = `translateY(${-els.input.scrollTop}px)`;
+  function fitInputHeight() {
+    const scrollTop = els.editor.scrollTop;
+    els.input.style.height = 'auto';
+    els.input.style.height = `${els.input.scrollHeight}px`;
+    if (els.editor.scrollTop !== scrollTop) els.editor.scrollTop = scrollTop;
   }
 
   function save() {
@@ -3667,7 +3684,6 @@
     save();
   }
   els.input.addEventListener('input', handleInput);
-  els.input.addEventListener('scroll', syncShadowScroll, { passive: true });
   els.waitAlarm.addEventListener('click', toggleWaitAlarm);
   els.timerAlarm.addEventListener('click', (e) => {
     e.stopPropagation();

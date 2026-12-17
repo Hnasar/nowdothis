@@ -104,6 +104,27 @@ test('scheduled intervals continue after a done timed task and never show second
   for (const interval of intervals) expect(interval).not.toMatch(/\d+:\d+:\d+/);
 });
 
+test('long editor content uses a native scroll container', async ({ page }) => {
+  const tasks = Array.from({ length: 40 }, (_, i) => `task number ${i + 1}`).join('\n');
+  await page.locator('#input').fill(tasks);
+  const metrics = await page.evaluate(() => {
+    const editor = document.getElementById('editor');
+    const input = document.getElementById('input');
+    const shadows = document.getElementById('shadows-inner');
+    editor.scrollTop = 160;
+    return {
+      overflowing: editor.scrollHeight > editor.clientHeight,
+      editorScrollTop: editor.scrollTop,
+      inputScrollTop: input.scrollTop,
+      transform: getComputedStyle(shadows).transform,
+    };
+  });
+  expect(metrics.overflowing).toBe(true);
+  expect(metrics.editorScrollTop).toBeGreaterThan(0);
+  expect(metrics.inputScrollTop).toBe(0);
+  expect(metrics.transform).toBe('none');
+});
+
 test('help has privacy note and repo link', async ({ page }) => {
   await page.locator('.tool summary').click();
   const note = page.locator('.tool-note');
@@ -114,9 +135,18 @@ test('help has privacy note and repo link', async ({ page }) => {
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('wrapped lines get continuation arrows', async ({ page }) => {
+  test('wrapped lines get continuation arrows and indented text', async ({ page }) => {
     const line = 'write a very long task that definitely wraps across several lines on a narrow screen';
     await page.locator('#input').fill(`${line}\nnext task`);
     await expect(page.locator('.wrap-mark')).not.toHaveCount(0);
+    const lefts = await page.evaluate(() => {
+      const text = document.querySelector('.shadow-line .shadow-text');
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      return rects.map((r) => Math.round(r.left));
+    });
+    expect(lefts.length).toBeGreaterThan(1);
+    expect(lefts[lefts.length - 1]).toBeGreaterThan(lefts[0]);
   });
 });
