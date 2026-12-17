@@ -3511,10 +3511,13 @@
   els.waitNow.addEventListener('click', () => {
     if (!waiting) return;
     const task = currentTask();
+    const anchor = waitAnchorMs;
     task.skipWait = 1;
     save();
     stopWaiting();
     beginFocusTask(task);
+    waitUndo = { anchor };
+    showUndoToast('wait');
   });
   updateAlarmButton();
   window.addEventListener('resize', () => {
@@ -3583,17 +3586,41 @@
   }
 
   let undoTimeout = 0;
+  let waitUndo = null;
   function hideUndoToast() {
     clearTimeout(undoTimeout);
     undoTimeout = 0;
+    waitUndo = null;
     els.undoToast.hidden = true;
   }
-  function showUndoToast() {
+  function showUndoToast(kind = 'done') {
     els.undoToast.hidden = false;
     clearTimeout(undoTimeout);
-    undoTimeout = setTimeout(() => { els.undoToast.hidden = true; undoTimeout = 0; }, 4000);
+    undoTimeout = setTimeout(() => {
+      els.undoToast.hidden = true;
+      undoTimeout = 0;
+      waitUndo = null;
+    }, 4000);
+    if (kind !== 'wait') waitUndo = null;
   }
-  els.undoToast.addEventListener('click', () => undoTask());
+  function undoStartNow() {
+    if (!waitUndo) return;
+    const anchor = waitUndo.anchor;
+    waitUndo = null;
+    hideUndoToast();
+    clearTimeout(shuffleId);
+    shuffleId = 0;
+    const task = currentTask();
+    delete task.skipWait;
+    freezeTimer();
+    state.waitUntil = anchor;
+    save();
+    renderFocus(true);
+  }
+  els.undoToast.addEventListener('click', () => {
+    if (waitUndo) undoStartNow();
+    else undoTask();
+  });
 
   function undoTask() {
     clearTimeout(shuffleId);
