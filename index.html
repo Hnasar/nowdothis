@@ -254,6 +254,7 @@
     gap: clamp(1.5rem, 6vh, 3rem);
   }
   .task-slot {
+    position: relative;
     width: 100%;
     height: clamp(9rem, 26vh, 18rem);
     display: flex;
@@ -262,6 +263,46 @@
     justify-content: center;
     gap: 0.6rem;
     overflow: hidden;
+    perspective: 700px;
+  }
+  .task-ghost {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .task-ghost h1 {
+    position: relative;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    width: fit-content;
+    max-width: min(22ch, 100%);
+    transform-origin: center 65%;
+    animation: task-leave 420ms cubic-bezier(.22,.8,.3,1) forwards;
+  }
+  .task-ghost .strike {
+    position: absolute;
+    left: -0.03em;
+    right: -0.03em;
+    top: 53%;
+    height: 0.085em;
+    background: var(--fg);
+    border-radius: 0.1em;
+    transform: scaleX(0);
+    transform-origin: left center;
+    animation: strike 240ms cubic-bezier(.25,.8,.3,1) forwards;
+  }
+  @keyframes task-leave {
+    0% { opacity: 1; transform: translateY(0) rotateX(0deg); }
+    38% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-0.85em) rotateX(-45deg); }
   }
   .wait-countdown {
     margin: 0;
@@ -356,10 +397,11 @@
   }
   #focus.celebrating #done { animation: press 160ms ease; }
   @keyframes press { 50% { transform: scale(0.94); } }
-  #focus.enter #task { animation: task-enter 280ms cubic-bezier(.22,.8,.3,1); }
+  #focus.enter #task { animation: task-enter 420ms cubic-bezier(.22,.8,.3,1); }
   @keyframes task-enter {
-    from { opacity: 0; transform: translateY(0.85em); }
-    to { opacity: 1; transform: translateY(0); }
+    0% { opacity: 0; transform: translateY(0.8em) rotateX(45deg); }
+    40% { opacity: 1; }
+    100% { opacity: 1; transform: translateY(0) rotateX(0deg); }
   }
   /* rapid clicks: the next task appears right away, no strike */
   #focus.quick #task { animation: quick-in 140ms ease; }
@@ -3294,21 +3336,34 @@
     else renderFocus();
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const STRIKE_MS = 450;
   let shuffleId = 0;
   let lastDoneAt = 0;
-
-  function strikeThen(fn) {
-    els.focus.classList.remove('quick', 'enter');
-    els.focus.classList.remove('celebrating');
-    void els.focus.offsetWidth;
-    els.focus.classList.add('celebrating');
-    clearTimeout(shuffleId);
-    shuffleId = setTimeout(() => {
-      shuffleId = 0;
-      els.focus.classList.remove('celebrating');
-      fn();
-    }, reducedMotion() ? 80 : STRIKE_MS);
+  let activeGhost = null;
+  function clearGhost() {
+    if (activeGhost) {
+      activeGhost.remove();
+      activeGhost = null;
+    }
+  }
+  function leaveTaskGhost() {
+    clearGhost();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const clone = els.task.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    clone.style.fontSize = getComputedStyle(els.task).fontSize;
+    const ghost = document.createElement('div');
+    ghost.className = 'task-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.appendChild(clone);
+    els.taskSlot.appendChild(ghost);
+    activeGhost = ghost;
+    setTimeout(() => {
+      if (activeGhost === ghost) {
+        ghost.remove();
+        activeGhost = null;
+      }
+    }, 450);
   }
 
   function nextOpenIndex(from = state.index) {
@@ -3345,6 +3400,7 @@
     clearTimeout(shuffleId);
     shuffleId = 0;
     lastDoneAt = 0;
+    clearGhost();
     hideUndoToast();
     if (state.index <= 0) return;
     state.index--;
@@ -3365,18 +3421,20 @@
     if (!els.focus.classList.contains('active')) return;
     if (state.index >= state.tasks.length) return;
     completeCurrentTask();
+    if (state.index < state.tasks.length) leaveTaskGhost();
     showUndoToast();
     els.done.blur();
-    strikeThen(() => {
-      if (state.index >= state.tasks.length) {
-        stopTimer();
-        show('finished');
-      } else {
-        renderFocus();
-      }
-    });
+    if (state.index >= state.tasks.length) {
+      stopTimer();
+      show('finished');
+      return;
+    }
+    renderFocus();
+    clearTimeout(shuffleId);
+    shuffleId = setTimeout(() => { shuffleId = 0; }, 260);
   });
   function goEdit() {
+    clearGhost();
     if (els.focus.classList.contains('active')) {
       clearTimeout(shuffleId);
       shuffleId = 0;
