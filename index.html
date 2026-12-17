@@ -2778,7 +2778,7 @@
     const now = Date.now();
     let cursor = null;
     return tasks.map((t) => {
-      if (!t || t.done) return null;
+      if (!t) return null;
       const dur = Math.max(0, (t.minutes || defaultMinutes) * 60000);
       let startMs;
       if (t.start != null) {
@@ -2790,7 +2790,7 @@
         return null;
       }
       cursor = startMs + dur;
-      return { startMs, endMs: cursor };
+      return t.done ? null : { startMs, endMs: cursor };
     });
   }
 
@@ -2950,6 +2950,7 @@
       for (let i = 0; i < index; i++) if (!tasks[i].done) tasks[i].done = true;
       while (index < tasks.length && tasks[index].done) index++;
       state = { tasks, index };
+      if (typeof raw.draft === 'string') state.draft = raw.draft;
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
       if (typeof raw.waitUntil === 'number' && raw.waitUntil > 0) state.waitUntil = raw.waitUntil;
       if (typeof raw.waitStartedAt === 'number' && raw.waitStartedAt > 0) state.waitStartedAt = raw.waitStartedAt;
@@ -3044,8 +3045,50 @@
     return `${prefix}${t.text} - ${formatDurationToken(t.minutes)}`;
   }
 
+  function setLineDone(raw, done) {
+    const indentMatch = raw.match(/^\s*/);
+    const indent = indentMatch ? indentMatch[0] : '';
+    let rest = raw.slice(indent.length);
+    const bullet = rest.match(/^[-*•]\s+/);
+    const bulletPrefix = bullet ? bullet[0] : '';
+    rest = rest.slice(bulletPrefix.length);
+    const check = rest.match(/^\[([ xX]?)\]\s+/);
+    if (done) {
+      if (check) {
+        if (/x/i.test(check[1])) return raw;
+        return `${indent}${bulletPrefix}${rest.replace(/^\[[ xX]?\]/, '[x]')}`;
+      }
+      return `${indent}${bulletPrefix}[x] ${rest}`;
+    }
+    if (check && /x/i.test(check[1])) {
+      return `${indent}${bulletPrefix}${rest.slice(check[0].length)}`;
+    }
+    return raw;
+  }
+  function editorTextFromState() {
+    const draft = typeof state.draft === 'string' ? state.draft : null;
+    if (draft == null) return state.tasks.map(taskLine).join('\n');
+    const entries = parseDocument(draft).filter((e) => e.task);
+    if (entries.length !== state.tasks.length) return state.tasks.map(taskLine).join('\n');
+    for (let i = 0; i < entries.length; i++) {
+      const parsed = entries[i].task;
+      const task = state.tasks[i];
+      if (!task || parsed.text !== task.text ||
+          (parsed.minutes || null) !== (task.minutes || null) ||
+          (parsed.start ?? null) !== (task.start ?? null)) {
+        return state.tasks.map(taskLine).join('\n');
+      }
+    }
+    const lines = draft.split('\n');
+    entries.forEach((entry, i) => {
+      lines[entry.line] = setLineDone(lines[entry.line], !!state.tasks[i].done);
+    });
+    return lines.join('\n');
+  }
   function renderList() {
-    els.input.value = state.tasks.map(taskLine).join('\n');
+    const text = editorTextFromState();
+    state.draft = text;
+    els.input.value = text;
     updateCount();
     show('list');
     updateShadows();
@@ -3596,6 +3639,7 @@
     }
   }
   function syncTasksFromInput() {
+    state.draft = els.input.value;
     const tasks = parse(els.input.value);
     state.tasks = tasks.map((t) => t.done && t.actualSeconds == null
       ? { ...t, actualSeconds: t.minutes ? Math.round(t.minutes * 60) : null }
@@ -3882,7 +3926,7 @@
       delete copy.skipWait;
       return copy;
     });
-    state = { tasks, index: 0 };
+    state = { tasks, index: 0, draft: state.draft };
     save();
     renderFocus();
   });
