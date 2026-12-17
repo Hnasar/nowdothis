@@ -150,6 +150,21 @@ test('help has privacy note and repo link', async ({ page }) => {
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test('time labels stay inside the editor', async ({ page }) => {
+    await page.locator('#input').fill('2pm\nMerge pherrit - 15\nPrep goals - 15');
+    const label = page.locator('.shadow-time').first();
+    await expect(label).toContainText('2:00');
+    await expect(label).toContainText('2:15 PM');
+    const fits = await page.evaluate(() => {
+      const editor = document.getElementById('editor').getBoundingClientRect();
+      return [...document.querySelectorAll('.shadow-time')].every((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.left >= editor.left && rect.right <= editor.right - 1;
+      });
+    });
+    expect(fits).toBe(true);
+  });
+
   test('wrapped lines get continuation arrows and indented text', async ({ page }) => {
     const line = 'write a very long task that definitely wraps across several lines on a narrow screen';
     await page.locator('#input').fill(`${line}\nnext task`);
