@@ -2262,6 +2262,16 @@
   // ---- timer ----
   let startedAt = 0, timerId = 0, idleId = 0, goalSec = defaultMinutes * 60;
   let alarmTimeoutId = 0;
+  let goalFlashTimeout = 0;
+  function clearGoalFlash() {
+    clearTimeout(goalFlashTimeout);
+    goalFlashTimeout = 0;
+    for (const el of [els.timerGoal, els.timerOf]) el.classList.remove('flash', 'alarm-flash');
+  }
+  function scheduleGoalFlashClear() {
+    clearTimeout(goalFlashTimeout);
+    goalFlashTimeout = setTimeout(clearGoalFlash, 2050);
+  }
   let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, alarmFired = false;
   const PUSH_LEAD_MS = 2000;
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -2409,6 +2419,7 @@
         void el.offsetWidth;
         el.classList.add(cls);
       }
+      scheduleGoalFlashClear();
     }
     startedAt = restoring ? restoreAt : Date.now();
     state.timerStartedAt = startedAt;
@@ -3116,6 +3127,7 @@
       void el.offsetWidth;
       el.classList.add('alarm-flash');
     }
+    scheduleGoalFlashClear();
   }
   function toggleAlarm() {
     alarmEnabled = !alarmEnabled;
@@ -3298,6 +3310,7 @@
     toggleAlarm();
   });
   function toggleCompact(compact) {
+    clearGoalFlash();
     els.timer.classList.toggle('compact', compact);
     els.timerClock.setAttribute('aria-label', compact ? 'Show full timer' : 'Switch to compact clock');
   }
@@ -3310,9 +3323,8 @@
     toggleCompact(false);
   });
   els.timer.addEventListener('click', (e) => {
-    if (!els.timer.classList.contains('compact')) return;
     if (e.target.closest('button')) return;
-    toggleCompact(false);
+    toggleCompact(!els.timer.classList.contains('compact'));
   });
   for (const el of [els.timerClock, els.timerMini]) {
     el.addEventListener('keydown', (e) => {
