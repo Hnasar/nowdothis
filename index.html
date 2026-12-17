@@ -1131,6 +1131,20 @@
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
     .shadow-time { font-size: 0.64rem; }
+    .shadow-line::before {
+      content: "";
+      position: absolute;
+      left: -0.55rem;
+      top: calc(var(--ta-font) * 0.75);
+      width: 0.22rem;
+      height: 0.22rem;
+      border-radius: 50%;
+      background: var(--muted);
+      opacity: 0.6;
+      transform: translateY(-50%);
+    }
+    .shadow-line.empty::before { display: none; }
+    .shadow-line.done::before { opacity: 0.3; }
     .task-slot, .finished-copy { height: clamp(8rem, 24vh, 16rem); }
     #task { font-size: clamp(2.75rem, 14vw, 5rem); }
     #task[data-size="medium"] { font-size: clamp(2.25rem, 10.5vw, 4rem); }
@@ -2810,7 +2824,8 @@
     const measure = [];
     lines.forEach((line, i) => {
       const div = document.createElement('div');
-      div.className = doneLines.has(i) ? 'shadow-line done' : 'shadow-line';
+      const isEmpty = !line.trim();
+      div.className = (doneLines.has(i) ? 'shadow-line done' : 'shadow-line') + (isEmpty ? ' empty' : '');
       div.textContent = line || '\u200b';
       const label = byLine.get(i);
       if (label) {
