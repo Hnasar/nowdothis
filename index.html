@@ -1049,6 +1049,7 @@
 
 <div class="corner" id="corner">
   <div class="popover" id="share-pop" role="dialog" aria-label="Share this list" hidden>
+    <div class="popover-title">Import</div>
     <div class="popover-row">
       <input id="import-url" type="text" placeholder="paste a share link" aria-label="Import shared link" spellcheck="false" autocomplete="off">
       <button id="import-btn" type="button" hidden>import</button>
@@ -1776,7 +1777,7 @@
       goEdit();
       return true;
     }
-    if (els.list.classList.contains('active') && (e.target === els.input || e.target === document.body)) {
+    if (els.list.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
       els.ready.click();
