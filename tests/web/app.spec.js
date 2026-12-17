@@ -1,0 +1,122 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try { localStorage.clear(); } catch {}
+  });
+  await page.goto('/');
+  await expect(page.locator('#list')).toHaveClass(/active/);
+});
+
+test('autosaves list edits and preserves formatting through start/edit', async ({ page }) => {
+  const raw = 'Read a book - 30\n\nMake some tea (5)';
+  const input = page.locator('#input');
+  await input.fill(raw);
+  await expect(page.locator('#count')).toContainText('2 tasks');
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')));
+  expect(saved.tasks.map((t) => t.text)).toEqual(['Read a book', 'Make some tea']);
+  expect(saved.tasks.map((t) => t.minutes)).toEqual([30, 5]);
+  expect(saved.draft).toBe(raw);
+
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('Read a book');
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#input')).toHaveValue(raw);
+});
+
+test('completes a task and undo restores it', async ({ page }) => {
+  await page.locator('#input').fill('first task - 1\nsecond task - 1');
+  await page.locator('#ready').click();
+  await expect(page.locator('#task-text')).toHaveText('first task');
+
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('second task');
+  await expect(page.locator('#undo-toast')).toBeVisible();
+  await page.locator('#undo-toast').click();
+  await expect(page.locator('#task-text')).toHaveText('first task');
+});
+
+test('Escape toggles between edit and focus', async ({ page }) => {
+  await page.locator('#input').fill('one task');
+  await page.locator('#input').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#input')).toBeFocused();
+});
+
+test('edit then start preserves elapsed task time', async ({ page }) => {
+  await page.locator('#input').fill('focus task - 5');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.waitForTimeout(1200);
+  const before = await page.locator('#timer-label').textContent();
+  expect(before).not.toBe('00:00');
+
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-label')).not.toHaveText('00:00');
+  const after = await page.locator('#timer-label').textContent();
+  const toSeconds = (value) => {
+    const [m, s] = value.trim().split(':').map(Number);
+    return m * 60 + s;
+  };
+  expect(toSeconds(after)).toBeGreaterThanOrEqual(toSeconds(before));
+});
+
+test('wait screen hides next task behind peek and start now has undo', async ({ page }) => {
+  const future = new Date(Date.now() + 5 * 60 * 1000);
+  const h = future.getHours();
+  const m = String(future.getMinutes()).padStart(2, '0');
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const ap = h >= 12 ? 'pm' : 'am';
+  await page.locator('#input').fill(`${h12}:${m}${ap}: hidden future task`);
+  await page.locator('#ready').click();
+  await expect(page.locator('#wait-actions')).toBeVisible();
+  await expect(page.locator('#wait-next')).toBeHidden();
+  await expect(page.locator('#wait-peek')).toBeVisible();
+
+  await page.locator('#wait-peek').click();
+  await expect(page.locator('#wait-next')).toBeVisible();
+  await expect(page.locator('#wait-next')).toHaveText('hidden future task');
+  await page.locator('#wait-next').click();
+  await expect(page.locator('#wait-next')).toBeHidden();
+  await expect(page.locator('#wait-peek')).toBeVisible();
+
+  await page.locator('#wait-now').click();
+  await expect(page.locator('#focus-actions')).toBeVisible();
+  await expect(page.locator('#undo-toast')).toBeVisible();
+  await page.locator('#undo-toast').click();
+  await expect(page.locator('#wait-actions')).toBeVisible();
+});
+
+test('scheduled intervals continue after a done timed task and never show seconds', async ({ page }) => {
+  await page.locator('#input').fill('[x] 7:54am: Plan - 1s\nDress - 3m\n10:15am: prep - 15m');
+  const lines = page.locator('.shadow-line');
+  await expect(lines.nth(1).locator('.shadow-time')).toBeVisible();
+  const intervals = await page.locator('.shadow-time').allTextContents();
+  expect(intervals.length).toBeGreaterThanOrEqual(2);
+  for (const interval of intervals) expect(interval).not.toMatch(/\d+:\d+:\d+/);
+});
+
+test('help has privacy note and repo link', async ({ page }) => {
+  await page.locator('.tool summary').click();
+  const note = page.locator('.tool-note');
+  await expect(note).toContainText('stored locally');
+  await expect(note.locator('a')).toHaveAttribute('href', 'https://github.com/Hnasar/nowdothis');
+});
+
+test.describe('mobile', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('wrapped lines get continuation arrows', async ({ page }) => {
+    const line = 'write a very long task that definitely wraps across several lines on a narrow screen';
+    await page.locator('#input').fill(`${line}\nnext task`);
+    await expect(page.locator('.wrap-mark')).not.toHaveCount(0);
+  });
+});

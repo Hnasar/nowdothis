@@ -1,7 +1,7 @@
 # Local development only — copy to .dev.vars (ignored by git) and fill in.
 # In production, VAPID_PRIVATE_JWK is stored as a Cloudflare Worker secret.
 VAPID_PRIVATE_JWK={"kty":"EC","crv":"P-256","x":"...","y":"...","d":"..."}
-# GitHub token for feedback issues + feedback image commits (fine-grained: Issues read/write + Contents read/write on the repo)
+# GitHub token for feedback issues (fine-grained: Issues read/write on the repo)
 GITHUB_TOKEN=github_pat_...
 # Local browser testing origins (comma-separated); production is set in wrangler.jsonc
 ALLOWED_ORIGINS=http://localhost:8177,http://127.0.0.1:8177
