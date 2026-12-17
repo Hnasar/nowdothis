@@ -192,12 +192,12 @@
     cursor: pointer;
     color: var(--fg);
     background: transparent;
-    border: 1px solid var(--fg);
+    border: 1px solid var(--muted);
     border-radius: 999px;
     padding: 0.7rem 1.6rem;
-    transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+    transition: background 120ms ease, color 120ms ease, opacity 120ms ease, border-color 120ms ease, filter 120ms ease;
   }
-  button:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+  button:focus-visible { outline: none; border-color: var(--fg); color: var(--fg); filter: brightness(1.15); }
   button.primary { font-weight: 600; }
 
   /* ---- Focus mode ---- */
@@ -240,6 +240,8 @@
     overflow-wrap: anywhere;
   }
   #wait-alarm { display: inline-flex; align-items: center; gap: 0.55rem; }
+  #wait-alarm:focus-visible .switch { border-color: var(--fg); }
+  #wait-alarm:focus-visible .switch::after { background: var(--fg); opacity: 0.8; }
   #wait-alarm .switch {
     position: relative;
     flex: none;
@@ -767,7 +769,7 @@
   }
   .tool summary::-webkit-details-marker { display: none; }
   .tool[open] summary { border-color: var(--fg); color: var(--fg); }
-  .tool summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .tool summary:focus-visible { outline: none; border-color: var(--fg); color: var(--fg); }
   .tool summary svg { display: block; pointer-events: none; }
   .tool-panel {
     position: absolute;
@@ -846,7 +848,8 @@
     background: var(--bg);
     opacity: 1;
   }
-  .settings-panel .switch-row input:focus-visible + .switch { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .settings-panel .switch-row input:focus-visible + .switch { outline: none; border-color: var(--fg); }
+  .settings-panel .switch-row input:focus-visible + .switch::after { background: var(--fg); opacity: 0.8; }
   .tool code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
