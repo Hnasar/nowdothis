@@ -3264,6 +3264,7 @@
     stopWaiting();
     save();
     renderFocus();
+    if (state.index > 0) showUndoToast();
   }
 
   els.done.addEventListener('click', () => {
@@ -3346,7 +3347,7 @@
   }
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing) return;
-    if (!els.feedbackModal.hidden || !els.settingsModal.hidden) return;
+    if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
     if (e.target === els.input) {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && els.list.classList.contains('active')) {
         e.preventDefault();
@@ -3354,22 +3355,22 @@
       }
       return;
     }
-    if (isInteractiveTarget(e.target)) return;
-    if (els.finished.classList.contains('active')) {
-      if (isUndoKey(e)) {
+    const target = e.target instanceof Element ? e.target : null;
+    if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (isUndoKey(e)) {
+      if (els.finished.classList.contains('active') || els.focus.classList.contains('active')) {
         e.preventDefault();
         undoTask();
       }
       return;
     }
+    if (target && isInteractiveTarget(target)) return;
+    if (els.finished.classList.contains('active')) return;
     if (!els.focus.classList.contains('active') || e.repeat) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       if (waiting) els.waitNow.click();
       else els.done.click();
-    } else if (isUndoKey(e)) {
-      e.preventDefault();
-      undoTask();
     }
   });
 
