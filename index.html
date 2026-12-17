@@ -1074,7 +1074,6 @@
   <section id="finished" class="all-done" aria-live="polite">
     <div class="finished-copy">
       <h1>All done.</h1>
-      <div class="finished-task" id="finished-task" hidden></div>
       <div class="finished-stats" id="finished-stats" hidden></div>
     </div>
     <div class="finished-actions focus-actions">
@@ -1140,7 +1139,7 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
-    finishedTask: $('finished-task'), finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
+    finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
     finishedNew: $('finished-new'), finishedRestart: $('finished-restart'),
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
@@ -2693,14 +2692,6 @@
   }
   function renderFinished() {
     announce('All done');
-    const last = state.tasks[state.tasks.length - 1];
-    const lastTask = typeof last === 'string' ? parseLine(last) : last;
-    if (lastTask && lastTask.text) {
-      els.finishedTask.textContent = lastTask.text;
-      els.finishedTask.hidden = false;
-    } else {
-      els.finishedTask.hidden = true;
-    }
     if (state.tasks.length) {
       const expectedMins = state.tasks.reduce((sum, t) => {
         const task = typeof t === 'string' ? parseLine(t) : t;
