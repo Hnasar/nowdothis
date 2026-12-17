@@ -2654,7 +2654,6 @@
     const s = text.trim();
     const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
     if (!m) return null;
-    if (!m[2] && !m[3]) return null;
     let h = parseInt(m[1], 10);
     const min = m[2] ? parseInt(m[2], 10) : 0;
     const ap = m[3] ? m[3].toLowerCase() : null;
@@ -2663,12 +2662,25 @@
       if (h < 1 || h > 12) return null;
       if (ap === 'am') h = h === 12 ? 0 : h;
       else h = h === 12 ? 12 : h + 12;
-    } else if (h > 23) return null;
-    return h * 60 + min;
+      return h * 60 + min;
+    }
+    if (h > 23) return null;
+    if (h === 0) return min;
+    if (h > 12) return h * 60 + min;
+    // No am/pm: pick whichever of AM/PM is the next occurrence.
+    const now = new Date();
+    let best = null;
+    for (const hour of [h % 12, (h % 12) + 12]) {
+      const d = new Date(now);
+      d.setHours(hour, min, 0, 0);
+      if (d.getTime() < now.getTime() - 500) d.setDate(d.getDate() + 1);
+      if (!best || d.getTime() < best.time) best = { time: d.getTime(), minutes: hour * 60 + min };
+    }
+    return best.minutes;
   }
 
   function parseInlineTime(text) {
-    const m = text.match(/^((?:\d{1,2}:\d{2}\s*(?:am|pm)?)|(?:\d{1,2}\s*(?:am|pm)))\s*:\s*(.+)$/i);
+    const m = text.match(/^((?:\d{1,2}:\d{2}\s*(?:am|pm)?)|(?:\d{1,2}\s*(?:am|pm))|(?:\d{1,2}))\s*:\s*(.+)$/i);
     if (!m) return null;
     const time = parseTimeToken(m[1]);
     if (time == null) return null;
