@@ -28,7 +28,7 @@
     --action-main-height: 2.9rem;
     --action-main-padding-x: 2.4rem;
     --action-main-font: clamp(1rem, 2vw, 1.25rem);
-    --relax-accent: #b8e986;
+    --relax-accent: #f7c948;
     color-scheme: dark;
   }
   /* no-JS fallback: follow the OS until the theme button sets an explicit choice */
@@ -38,7 +38,7 @@
       --fg: #0a0a0a;
       --muted: #6b6b6b;
       --line: #e2e2e2;
-      --relax-accent: #5b9a2b;
+      --relax-accent: #c98a00;
       color-scheme: light;
     }
   }
@@ -47,7 +47,7 @@
     --fg: #0a0a0a;
     --muted: #6b6b6b;
     --line: #e2e2e2;
-    --relax-accent: #5b9a2b;
+    --relax-accent: #c98a00;
     color-scheme: light;
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -417,7 +417,10 @@
     22% { opacity: 1; transform: translateY(-0.12em) rotateX(-4deg) scale(1.01); }
     100% { opacity: 0; transform: translateY(1.7em) rotateX(55deg) scale(0.94); }
   }
-  #wait-alarm { display: inline-flex; align-items: center; gap: 0.55rem; position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
+  #wait-alarm { display: inline-flex; align-items: center; gap: 0.45rem; position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; color: var(--muted); }
+  #wait-alarm .bell { display: inline-flex; align-items: center; justify-content: center; }
+  #wait-alarm .bell svg { display: block; pointer-events: none; }
+  #wait-alarm[aria-checked="true"] { color: var(--relax-accent); }
   #wait-edit { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #wait-alarm:focus-visible .switch { border-color: var(--border-strong); }
   #wait-alarm:focus-visible .switch::after { background: var(--fg); opacity: 0.8; }
@@ -1265,7 +1268,7 @@
       <button id="edit-focus" class="edit-focus" type="button">edit</button>
     </div>
     <div class="focus-actions wait-actions" id="wait-actions" hidden>
-      <button id="wait-alarm" type="button" role="switch" aria-checked="false" aria-label="Chime when the next task starts"><span>chime</span><span class="switch" aria-hidden="true"></span></button>
+      <button id="wait-alarm" type="button" role="switch" aria-checked="false" aria-label="Notify when the next task starts" title="Notify when the next task starts"><span class="bell" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span class="switch" aria-hidden="true"></span></button>
       <button id="wait-now" type="button">start now</button>
       <button id="wait-edit" type="button">edit</button>
     </div>
