@@ -486,6 +486,7 @@
     background: rgba(0, 0, 0, 0.65);
   }
   :root[data-theme="light"] .feedback-modal { background: rgba(0, 0, 0, 0.35); }
+  .feedback-modal.drag-over .feedback-card { border-color: var(--fg); }
   .feedback-card {
     width: min(32rem, 100%);
     max-height: calc(100dvh - 2rem);
@@ -1937,6 +1938,27 @@
     els.fbFile.value = '';
   });
   els.fbCapture.addEventListener('click', captureFeedbackView);
+  els.feedbackModal.addEventListener('dragenter', (e) => {
+    if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+    e.preventDefault();
+    els.feedbackModal.classList.add('drag-over');
+  });
+  els.feedbackModal.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    els.feedbackModal.classList.add('drag-over');
+  });
+  els.feedbackModal.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget && els.feedbackModal.contains(e.relatedTarget)) return;
+    els.feedbackModal.classList.remove('drag-over');
+  });
+  els.feedbackModal.addEventListener('drop', (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    els.feedbackModal.classList.remove('drag-over');
+    addFeedbackImages([...e.dataTransfer.files]);
+  });
   els.feedbackModal.addEventListener('paste', (e) => {
     const items = e.clipboardData && e.clipboardData.items ? [...e.clipboardData.items] : [];
     const files = [];
