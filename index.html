@@ -43,6 +43,10 @@
   }
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
+  textarea::spelling-error,
+  input::spelling-error,
+  textarea::grammar-error,
+  input::grammar-error { text-decoration: none; }
   .sr-only {
     position: absolute;
     width: 1px;
@@ -942,8 +946,8 @@
         <label><input type="radio" name="fb-category" value="bug" checked> Bug</label>
         <label><input type="radio" name="fb-category" value="feature"> Feature</label>
       </div>
-      <input id="fb-title" type="text" maxlength="120" placeholder="Title" aria-label="Title" required autocomplete="off">
-      <textarea id="fb-body" maxlength="4000" placeholder="What happened, or what would help?" aria-label="Description" required></textarea>
+      <input id="fb-title" type="text" maxlength="120" placeholder="Title" aria-label="Title" required autocomplete="off" spellcheck="false">
+      <textarea id="fb-body" maxlength="4000" placeholder="What happened, or what would help?" aria-label="Description" required spellcheck="false"></textarea>
       <div class="fb-attach-row">
         <input id="fb-file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <button id="fb-pick" type="button">attach image</button>
@@ -985,7 +989,7 @@
     <p class="label">Now do this</p>
     <div class="editor" id="editor">
       <div class="editor-shadows" aria-hidden="true"><div class="editor-shadows-inner" id="shadows-inner"></div></div>
-      <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="true"
+      <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="false"
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     </div>
     <p class="summary" id="count"></p>
