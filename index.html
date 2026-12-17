@@ -40,6 +40,17 @@
   }
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
   html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0;
@@ -71,6 +82,7 @@
     align-items: center;
     justify-content: center;
     padding: clamp(1.5rem, 5vw, 4rem);
+    padding-top: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-top));
     padding-left: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-left));
     padding-right: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-right));
     padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
@@ -125,7 +137,7 @@
     transition: border-color 120ms ease;
   }
   textarea { user-select: text; -webkit-user-select: text; }
-  textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); }
+  textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 1; }
   textarea:focus { border-color: var(--fg); }
   .editor-shadows {
     position: absolute;
@@ -230,7 +242,6 @@
     overflow-wrap: anywhere;
     width: fit-content;
     max-width: min(22ch, 100%);
-    transition: opacity 280ms ease 100ms, transform 380ms cubic-bezier(.22,.8,.3,1) 50ms;
   }
   #task[data-size="medium"] { font-size: clamp(2rem, 6.5vw, 4.5rem); }
   #task[data-size="long"] { font-size: clamp(1.6rem, 5vw, 3.5rem); }
@@ -246,12 +257,17 @@
     transform-origin: left center;
     pointer-events: none;
   }
-  #focus.celebrating #task { opacity: 0; transform: translateY(-0.85em); }
+  #focus.celebrating #task { animation: task-leave 420ms cubic-bezier(.22,.8,.3,1) forwards; }
   #focus.celebrating #task .strike { animation: strike 320ms cubic-bezier(.25,.8,.3,1) forwards; }
   @keyframes strike { to { transform: scaleX(1); } }
+  @keyframes task-leave {
+    0% { opacity: 1; transform: translateY(0); }
+    55% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-0.85em); }
+  }
   #focus.celebrating #done { animation: press 160ms ease; }
   @keyframes press { 50% { transform: scale(0.94); } }
-  #focus.enter #task { animation: task-enter 300ms cubic-bezier(.22,.8,.3,1); }
+  #focus.enter #task { animation: task-enter 280ms cubic-bezier(.22,.8,.3,1); }
   @keyframes task-enter {
     from { opacity: 0; transform: translateY(0.85em); }
     to { opacity: 1; transform: translateY(0); }
@@ -275,7 +291,7 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: max(0.5rem, env(safe-area-inset-top)) clamp(0.75rem, 3vw, 1.25rem) 0;
+    padding: max(0.5rem, env(safe-area-inset-top)) max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-right)) 0 max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-left));
     font-size: 0.75rem;
     letter-spacing: 0.12em;
     color: var(--muted);
@@ -292,7 +308,7 @@
     font-variant-numeric: tabular-nums;
     touch-action: manipulation;
   }
-  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem !important; opacity: 0.45; position: relative; z-index: 2; transition: color 450ms ease, opacity 450ms ease; }
+  #timer-alarm { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0.2rem !important; opacity: 0.45; position: relative; z-index: 2; transition: color 450ms ease, opacity 450ms ease; }
   #timer-alarm svg { display: block; pointer-events: none; transform-origin: 50% 100%; }
   #timer-alarm .tomato-body { fill: currentColor; fill-opacity: 0.12; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; transition: fill 450ms ease, fill-opacity 450ms ease, stroke 450ms ease; }
   #timer-alarm .tomato-leaf,
@@ -319,7 +335,7 @@
   @media (prefers-reduced-motion: reduce) {
     #timer-alarm.ringing svg { animation: none; }
   }
-  #timer-reset { position: relative; z-index: 2; min-height: 28px; }
+  #timer-reset { position: relative; z-index: 2; min-height: 32px; padding-left: 0.6rem; padding-right: 0.6rem; }
   .timer-clock, .timer-mini { cursor: pointer; }
   .timer-mini { display: none; text-align: center; font-variant-numeric: tabular-nums; }
   .timer.compact { justify-content: center; gap: 0.45rem; flex-wrap: nowrap !important; }
@@ -377,7 +393,7 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  body.idle { cursor: none; }
+
 
   .all-done h1 { font-size: clamp(2.25rem, 9vw, 6.5rem); margin: 0 0 1.25rem; letter-spacing: -0.03em; }
   .finished-task {
@@ -400,6 +416,7 @@
     letter-spacing: 0.04em;
     text-align: center;
   }
+  .finished-actions { display: flex; gap: 0.75rem; align-items: center; justify-content: center; flex-wrap: wrap; }
   #celebrate {
     position: fixed;
     inset: 0;
@@ -416,6 +433,79 @@
     pointer-events: none;
     z-index: 40;
   }
+  .page-footer {
+    position: fixed;
+    left: max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-left));
+    bottom: max(0.85rem, env(safe-area-inset-bottom));
+    z-index: 20;
+  }
+  .page-footer button {
+    border: 0;
+    padding: 0.35rem 0.4rem;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .feedback-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+    background: rgba(0, 0, 0, 0.65);
+  }
+  :root[data-theme="light"] .feedback-modal { background: rgba(0, 0, 0, 0.35); }
+  .feedback-card {
+    width: min(32rem, 100%);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    padding: 1.1rem;
+  }
+  .feedback-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8rem; }
+  .feedback-head h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+  .feedback-head button { border: 0; background: transparent; color: var(--muted); font-size: 1.3rem; line-height: 1; padding: 0.1rem 0.35rem; }
+  .feedback-card form { display: flex; flex-direction: column; gap: 0.65rem; }
+  .fb-types { display: flex; gap: 1rem; font-size: 0.85rem; color: var(--muted); }
+  .fb-types label { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+  .fb-types input { accent-color: var(--fg); }
+  .feedback-card input[type="text"],
+  .feedback-card textarea {
+    width: 100%;
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    padding: 0.55rem 0.7rem;
+    font: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    resize: vertical;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .feedback-card input[type="text"]:focus,
+  .feedback-card textarea:focus { border-color: var(--fg); }
+  .feedback-card textarea { min-height: 7rem; }
+  .fb-attach-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .fb-attach-row button { padding: 0.45rem 0.9rem; font-size: 0.8rem; }
+  .fb-previews { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .fb-preview { position: relative; width: 5rem; height: 4rem; border: 1px solid var(--line); border-radius: 0.35rem; overflow: hidden; }
+  .fb-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fb-preview button { position: absolute; top: 2px; right: 2px; border: 0; background: rgba(0,0,0,.65); color: #fff; border-radius: 999px; width: 1.1rem; height: 1.1rem; padding: 0; font-size: 0.7rem; line-height: 1; }
+  .fb-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.25rem; }
+  .fb-actions button[type="submit"] { padding: 0.55rem 1.3rem; }
+  .fb-reports { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+  .fb-reports h3 { margin: 0 0 0.5rem; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
+  .fb-reports ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; }
+  .fb-reports a { color: var(--fg); text-decoration: underline; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
   .screen-flash.fire { animation: screen-flash 1.3s ease; }
   @keyframes screen-flash {
     0%, 100% { opacity: 0; }
@@ -426,9 +516,14 @@
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
-    #focus #task, #task .strike, #focus #done { animation: none !important; }
+    #focus #task, #task .strike, #focus #done,
+    #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
+    .undo-toast:not([hidden]), #timer-alarm.ringing svg { animation: none !important; }
+    .screen-flash { display: none !important; }
   }
-  body.idle .timer { opacity: 0.35; }
+  .timer { transition: opacity 400ms ease; }
+  body.focus-mode.idle .timer { opacity: 0.55; }
+  body.focus-mode.idle { cursor: none; }
 
   .corner {
     position: fixed;
@@ -477,8 +572,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.15rem;
-    height: 2rem;
+    width: 2.5rem;
+    height: 2.25rem;
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -559,7 +654,7 @@
     background: #000;
   }
   #scan-wrap .popover-row { margin-top: 0.5rem; justify-content: space-between; }
-  body.focus-mode .corner { left: auto; right: clamp(0.75rem, 3vw, 1.25rem); }
+  body.focus-mode .corner { left: auto; right: max(clamp(0.75rem, 3vw, 1.25rem), env(safe-area-inset-right)); }
   .focus-actions {
     position: relative;
     display: flex;
@@ -595,8 +690,8 @@
   .tool { position: relative; color: var(--muted); font-size: 0.85rem; }
   .tool summary {
     list-style: none;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 2rem;
+    height: 2rem;
     display: grid;
     place-items: center;
     border: 1px solid var(--line);
@@ -705,7 +800,7 @@
     .timer-track { order: 5; flex: 1 1 100%; }
     .corner { font-size: 0.75rem; gap: 0; }
     .corner-actions button { padding: 0.45rem 0.4rem; }
-    #corner-toggle { width: 2rem; height: 1.9rem; padding: 0; }
+    #corner-toggle { width: 2.25rem; height: 2.1rem; padding: 0; }
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
     .shadow-time { font-size: 0.64rem; }
@@ -745,12 +840,45 @@
   <span class="timer-resets" id="timer-resets" hidden></span>
   <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
-  <span class="timer-clock" id="timer-clock"><span id="timer-now"></span><span class="timer-of" id="timer-end"></span><span class="timer-of" id="timer-all-end"></span></span>
-  <span class="timer-mini" id="timer-mini"></span>
+  <span class="timer-clock" id="timer-clock" role="button" tabindex="0" aria-label="Switch to compact clock"><span id="timer-now"></span><span class="timer-of" id="timer-end"></span><span class="timer-of" id="timer-all-end"></span></span>
+  <span class="timer-mini" id="timer-mini" role="button" tabindex="0" aria-label="Show full timer"></span>
 </div>
 
 <canvas id="celebrate" aria-hidden="true"></canvas>
 <div class="screen-flash" id="screen-flash" aria-hidden="true"></div>
+
+<div class="feedback-modal" id="feedback-modal" hidden>
+  <div class="feedback-card" role="dialog" aria-modal="true" aria-labelledby="feedback-heading">
+    <div class="feedback-head">
+      <h2 id="feedback-heading">Feedback</h2>
+      <button id="feedback-close" type="button" aria-label="Close feedback" title="Close">×</button>
+    </div>
+    <form id="feedback-form">
+      <div class="fb-types" role="radiogroup" aria-label="Feedback type">
+        <label><input type="radio" name="fb-category" value="bug" checked> Bug</label>
+        <label><input type="radio" name="fb-category" value="feature"> Feature</label>
+      </div>
+      <input id="fb-title" type="text" maxlength="120" placeholder="Title" aria-label="Title" required autocomplete="off">
+      <textarea id="fb-body" maxlength="4000" placeholder="What happened, or what would help?" aria-label="Description" required></textarea>
+      <div class="fb-attach-row">
+        <input id="fb-file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <button id="fb-pick" type="button">attach image</button>
+        <button id="fb-capture" type="button">capture view</button>
+        <span class="hint">or paste an image</span>
+      </div>
+      <div id="fb-previews" class="fb-previews"></div>
+      <p class="hint" style="margin:0">Posts a public GitHub issue. Task list isn't included.</p>
+      <div class="fb-actions">
+        <span id="fb-status" class="hint" role="status"></span>
+        <button id="fb-submit" type="submit">send</button>
+      </div>
+    </form>
+    <div class="fb-reports" id="fb-reports" hidden>
+      <h3>Your reports</h3>
+      <ul id="fb-report-list"></ul>
+    </div>
+  </div>
+</div>
 
 <main>
   <section id="list" aria-label="Task list">
@@ -782,10 +910,10 @@
     </div>
   </section>
 
-  <section id="focus" class="focus" aria-live="polite">
+  <section id="focus" class="focus">
     <div class="task-slot" id="task-slot">
       <h1 id="task"><span id="task-text"></span><span class="strike" aria-hidden="true"></span></h1>
-      <h1 id="wait-countdown" class="wait-countdown" hidden>00:00</h1>
+      <h1 id="wait-countdown" class="wait-countdown" role="timer" aria-live="off" hidden>00:00</h1>
       <div id="wait-next" class="wait-next" hidden></div>
     </div>
     <div class="focus-actions" id="focus-actions">
@@ -804,9 +932,14 @@
     <h1>All done.</h1>
     <div class="finished-task" id="finished-task" hidden></div>
     <div class="finished-stats" id="finished-stats" hidden></div>
-    <button id="again" type="button">new list</button>
+    <div class="finished-actions">
+      <button id="finished-undo" type="button">undo</button>
+      <button id="again" type="button">restart</button>
+    </div>
   </section>
 </main>
+
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
 
 <div class="meta" id="meta" hidden>
   <span id="progress"></span>
@@ -857,12 +990,16 @@
   </button>
 </div>
 
+<footer class="page-footer">
+  <button id="feedback-btn" type="button">feedback</button>
+</footer>
+
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
-    finishedTask: $('finished-task'), finishedStats: $('finished-stats'),
+    finishedTask: $('finished-task'), finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
     input: $('input'), ready: $('ready'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
     again: $('again'), meta: $('meta'), progress: $('progress'),
@@ -876,6 +1013,11 @@
     shareUrl: $('share-url'), shareCopy: $('share-copy'),
     editFocus: $('edit-focus'), waitEdit: $('wait-edit'),
     corner: $('corner'), cornerActions: $('corner-actions'), cornerToggle: $('corner-toggle'),
+    srStatus: $('sr-status'),
+    feedbackBtn: $('feedback-btn'), feedbackModal: $('feedback-modal'), feedbackClose: $('feedback-close'),
+    feedbackForm: $('feedback-form'), fbTitle: $('fb-title'), fbBody: $('fb-body'),
+    fbFile: $('fb-file'), fbPick: $('fb-pick'), fbCapture: $('fb-capture'), fbPreviews: $('fb-previews'),
+    fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitCountdown: $('wait-countdown'), waitNext: $('wait-next'),
@@ -906,19 +1048,27 @@
     if (savedDefault > 0 && savedDefault <= 1440) defaultMinutes = savedDefault;
   } catch {}
   els.defaultMin.value = defaultMinutes;
+  function refreshAfterDefaultChange() {
+    if (els.list.classList.contains('active')) {
+      updateCount();
+      updateShadows();
+    }
+    if (timerId) renderTimer();
+    if (alarmEnabled) updateCurrentPush();
+  }
   els.defaultMin.addEventListener('input', () => {
     const v = parseFloat(els.defaultMin.value);
     if (!(v > 0) || v > 1440) return;
     defaultMinutes = Math.max(1, Math.round(v));
     try { localStorage.setItem(DEFAULT_KEY, String(defaultMinutes)); } catch {}
-    if (timerId) renderTimer();
+    refreshAfterDefaultChange();
   });
   els.defaultMin.addEventListener('change', () => {
     const v = parseFloat(els.defaultMin.value);
     if (v > 0 && v <= 1440) {
       defaultMinutes = Math.max(1, Math.round(v));
       try { localStorage.setItem(DEFAULT_KEY, String(defaultMinutes)); } catch {}
-      if (timerId) renderTimer();
+      refreshAfterDefaultChange();
     }
     els.defaultMin.value = defaultMinutes;
   });
@@ -1006,17 +1156,25 @@
     return raw
       .filter((e) => Array.isArray(e) && typeof e[0] === 'string')
       .slice(0, MAX_SHARE_TASKS)
-      .map(([text, minutes, done, start]) => ({
-        text: text.trim().slice(0, MAX_SHARE_TEXT),
-        minutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0
-          ? Math.min(minutes, 24 * 60)
-          : null,
-        ...(done ? { done: true } : {}),
-        ...(typeof start === 'number' && Number.isFinite(start) && start >= 0 && start < 1440
-          ? { start: Math.round(start) }
-          : {}),
-      }))
-      .filter((t) => t.text);
+      .map(([text, minutes, done, start], i) => {
+        const cleanText = text.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_SHARE_TEXT);
+        const roundedStart = typeof start === 'number' && Number.isFinite(start) ? Math.round(start) : null;
+        const validStart = roundedStart !== null && roundedStart >= 0 && roundedStart < 1440 ? roundedStart : null;
+        const task = {
+          text: cleanText,
+          minutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0
+            ? Math.min(minutes, 24 * 60)
+            : null,
+        };
+        if (done === true || done === 1) task.done = true;
+        if (validStart !== null) {
+          task.start = validStart;
+        } else if (roundedStart !== null) {
+          return null; // malformed start time, drop task
+        }
+        return task;
+      })
+      .filter((t) => t && t.text);
   }
   const SHARE_BASE = 'https://hnasar.github.io/nowdothis/';
   function shareUrlFor(payload) {
@@ -1238,18 +1396,19 @@
 
   // tasks to share: the editor contents if the list is showing, otherwise the saved list
   function shareableTasks() {
-    if (els.list.classList.contains('active')) {
-      const typed = parse(els.input.value);
-      if (typed.length) return typed;
-    }
+    if (els.list.classList.contains('active')) return parse(els.input.value);
     return state.tasks;
   }
 
   let scanStream = null;
   let scanTimer = 0;
   let scanBusy = false;
+  let scanStarting = false;
+  let scanGen = 0;
 
   function stopCameraScan() {
+    scanGen++;
+    scanStarting = false;
     clearInterval(scanTimer);
     scanTimer = 0;
     scanBusy = false;
@@ -1314,6 +1473,7 @@
   }
 
   async function startCameraScan() {
+    if (scanStarting || scanStream) return;
     els.importMsg.textContent = '';
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       els.importMsg.textContent = 'camera not available in this browser';
@@ -1323,15 +1483,24 @@
       els.importMsg.textContent = 'QR scanning is not supported here — paste the link instead';
       return;
     }
+    const gen = ++scanGen;
+    scanStarting = true;
     try {
-      scanStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
+      scanStarting = false;
+      if (gen !== scanGen || els.sharePop.hidden) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      scanStream = stream;
       els.scanVideo.srcObject = scanStream;
       els.scanWrap.hidden = false;
       els.importCamera.textContent = 'stop';
       await els.scanVideo.play();
+      if (gen !== scanGen) return;
       let detector;
       try {
         detector = new window.BarcodeDetector({ formats: ['qr_code'] });
@@ -1339,10 +1508,11 @@
         detector = new window.BarcodeDetector();
       }
       scanTimer = setInterval(async () => {
-        if (scanBusy || !scanStream || els.scanVideo.readyState < 2) return;
+        if (scanBusy || !scanStream || gen !== scanGen || els.scanVideo.readyState < 2) return;
         scanBusy = true;
         try {
           const codes = await detector.detect(els.scanVideo);
+          if (gen !== scanGen) return;
           if (codes && codes.length) {
             stopCameraScan();
             try {
@@ -1356,8 +1526,11 @@
         }
       }, 350);
     } catch {
-      stopCameraScan();
-      els.importMsg.textContent = 'camera permission needed to scan';
+      scanStarting = false;
+      if (gen === scanGen) {
+        stopCameraScan();
+        els.importMsg.textContent = 'camera permission needed to scan';
+      }
     }
   }
 
@@ -1455,6 +1628,13 @@
   });
   let escapeHandledDown = false;
   function handleEscapeKey(e) {
+    if (e.repeat || e.isComposing) return false;
+    if (!els.feedbackModal.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeFeedbackModal();
+      return true;
+    }
     if (!els.sharePop.hidden) {
       e.preventDefault();
       e.stopPropagation();
@@ -1467,16 +1647,29 @@
       closeSettingsPopover();
       return true;
     }
-    if (els.list.classList.contains('active')) {
+    const openDetails = document.querySelector('details.tool[open]');
+    if (openDetails) {
       e.preventDefault();
       e.stopPropagation();
-      els.ready.click();
+      openDetails.open = false;
+      return true;
+    }
+    if (els.corner.classList.contains('open')) {
+      e.preventDefault();
+      e.stopPropagation();
+      setCornerOpen(false);
       return true;
     }
     if (els.focus.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
       goEdit();
+      return true;
+    }
+    if (els.list.classList.contains('active') && (e.target === els.input || e.target === document.body)) {
+      e.preventDefault();
+      e.stopPropagation();
+      els.ready.click();
       return true;
     }
     return false;
@@ -1493,6 +1686,204 @@
     }
     handleEscapeKey(e);
   }, true);
+
+  // ---- feedback ----
+  const SUBMITTER_KEY = 'nowdothis.submitterId';
+  let fbImages = [];
+
+  function getSubmitterId() {
+    let id = null;
+    try { id = localStorage.getItem(SUBMITTER_KEY); } catch {}
+    if (!id) {
+      id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+      id = id.replace(/[^A-Za-z0-9_-]/g, '');
+      try { localStorage.setItem(SUBMITTER_KEY, id); } catch {}
+    }
+    return id;
+  }
+
+  function renderFeedbackPreviews() {
+    els.fbPreviews.textContent = '';
+    fbImages.forEach((file, i) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'fb-preview';
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(file);
+      img.alt = file.name || 'attached image';
+      img.onload = () => URL.revokeObjectURL(img.src);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Remove image');
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        fbImages.splice(i, 1);
+        renderFeedbackPreviews();
+      });
+      wrap.append(img, remove);
+      els.fbPreviews.appendChild(wrap);
+    });
+  }
+
+  function addFeedbackImages(files) {
+    for (const file of files) {
+      if (!file || !imageExtensionSafe(file.type)) {
+        els.fbStatus.textContent = 'use png, jpeg, or webp';
+        continue;
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        els.fbStatus.textContent = 'image too large (max 4 MB)';
+        continue;
+      }
+      if (fbImages.length >= 2) {
+        els.fbStatus.textContent = 'max 2 images';
+        break;
+      }
+      fbImages.push(file);
+      els.fbStatus.textContent = '';
+    }
+    renderFeedbackPreviews();
+  }
+
+  function imageExtensionSafe(type) {
+    return type === 'image/png' || type === 'image/jpeg' || type === 'image/webp';
+  }
+
+  async function captureFeedbackView() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      els.fbStatus.textContent = 'screen capture not available';
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser' }, preferCurrentTab: true });
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = reject;
+      });
+      await video.play();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      stream.getTracks().forEach((track) => track.stop());
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (blob) addFeedbackImages([new File([blob], 'capture.png', { type: 'image/png' })]);
+    } catch {
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      els.fbStatus.textContent = 'capture cancelled or unavailable';
+    }
+  }
+
+  async function loadFeedbackReports() {
+    try {
+      const res = await fetch(`${PUSH_ENDPOINT}/feedback/issues?submitterId=${encodeURIComponent(getSubmitterId())}`);
+      if (!res.ok) throw new Error('failed');
+      const data = await res.json();
+      const issues = Array.isArray(data.issues) ? data.issues : [];
+      els.fbReportList.textContent = '';
+      if (!issues.length) {
+        els.fbReports.hidden = true;
+        return;
+      }
+      for (const issue of issues) {
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.href = issue.html_url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = `#${issue.number} ${issue.title} (${issue.state})`;
+        li.appendChild(a);
+        els.fbReportList.appendChild(li);
+      }
+      els.fbReports.hidden = false;
+    } catch {}
+  }
+
+  function openFeedbackModal() {
+    closeSharePopover();
+    closeSettingsPopover();
+    setCornerOpen(false);
+    els.feedbackModal.hidden = false;
+    els.fbStatus.textContent = '';
+    els.fbTitle.focus();
+    loadFeedbackReports();
+  }
+
+  function closeFeedbackModal() {
+    els.feedbackModal.hidden = true;
+    els.feedbackBtn.focus();
+  }
+
+  els.feedbackBtn.addEventListener('click', openFeedbackModal);
+  els.feedbackClose.addEventListener('click', closeFeedbackModal);
+  els.feedbackModal.addEventListener('click', (e) => {
+    if (e.target === els.feedbackModal) closeFeedbackModal();
+  });
+  els.fbPick.addEventListener('click', () => els.fbFile.click());
+  els.fbFile.addEventListener('change', () => {
+    addFeedbackImages([...els.fbFile.files]);
+    els.fbFile.value = '';
+  });
+  els.fbCapture.addEventListener('click', captureFeedbackView);
+  els.feedbackModal.addEventListener('paste', (e) => {
+    const items = e.clipboardData && e.clipboardData.items ? [...e.clipboardData.items] : [];
+    const files = [];
+    for (const item of items) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+    if (files.length) {
+      e.preventDefault();
+      addFeedbackImages(files);
+    }
+  });
+  els.feedbackForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!navigator.onLine) {
+      els.fbStatus.textContent = 'offline — connect to send';
+      return;
+    }
+    const title = els.fbTitle.value.trim();
+    const body = els.fbBody.value.trim();
+    if (!title || !body) {
+      els.fbStatus.textContent = 'add a title and description';
+      return;
+    }
+    const checked = els.feedbackForm.querySelector('input[name="fb-category"]:checked');
+    const category = checked ? checked.value : 'bug';
+    const form = new FormData();
+    form.append('category', category);
+    form.append('title', title);
+    form.append('body', body);
+    form.append('submitterId', getSubmitterId());
+    for (const file of fbImages) form.append('image', file, file.name || 'image.png');
+    els.fbSubmit.disabled = true;
+    els.fbStatus.textContent = 'sending…';
+    try {
+      const res = await fetch(`${PUSH_ENDPOINT}/feedback`, { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        els.fbStatus.textContent = res.status === 429 ? 'rate limit reached — try later' : 'could not send feedback';
+        return;
+      }
+      els.fbStatus.textContent = `created issue #${data.issue.number}`;
+      els.feedbackForm.reset();
+      fbImages = [];
+      renderFeedbackPreviews();
+      loadFeedbackReports();
+    } catch {
+      els.fbStatus.textContent = 'could not send feedback';
+    } finally {
+      els.fbSubmit.disabled = false;
+    }
+  });
 
   // ---- theme ----
   function applyTheme(theme) {
@@ -1683,6 +2074,8 @@
     freezeTimer();
     stopWaiting();
     save();
+    clearTimeout(idleId);
+    idleId = 0;
     els.timer.hidden = true;
     document.body.classList.remove('idle');
   }
@@ -1741,8 +2134,8 @@
   }
 
   function fmtTimeToken(mins) {
-    let h = Math.floor(mins / 60), min = Math.round(mins % 60);
-    if (min === 60) { h = (h + 1) % 24; min = 0; }
+    const total = Number.isFinite(mins) ? ((Math.round(mins) % 1440) + 1440) % 1440 : 0;
+    const h = Math.floor(total / 60), min = total % 60;
     const ap = h >= 12 ? 'pm' : 'am';
     const h12 = h % 12 === 0 ? 12 : h % 12;
     return min ? `${h12}:${pad(min)}${ap}` : `${h12}${ap}`;
@@ -1764,7 +2157,7 @@
       if (!textLine) return;
       let done = false;
       for (;;) {
-        const m = textLine.match(/^(?:[-*•]\s*|\[([ xX]?)\]\s*)/);
+        const m = textLine.match(/^(?:[-*•]\s+|\[([ xX]?)\]\s+)/);
         if (!m) break;
         if (m[1] && /x/i.test(m[1])) done = true;
         textLine = textLine.slice(m[0].length).trim();
@@ -1785,7 +2178,7 @@
       if (!body) return;
       const task = { text: body, minutes: dur ? dur.minutes : null };
       if (start != null) { task.start = start; pendingAnchor = null; }
-      else if (pendingAnchor != null) { task.start = pendingAnchor; pendingAnchor = null; }
+      else if (pendingAnchor != null && !done) { task.start = pendingAnchor; pendingAnchor = null; }
       if (done) task.done = true;
       entries.push({ line, task });
     });
@@ -1804,8 +2197,15 @@
 
   function anchorMsFor(startMin, base = Date.now()) {
     const d = new Date(base);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime() + Math.round(startMin) * 60000;
+    const mins = ((Math.round(startMin) % 1440) + 1440) % 1440;
+    d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+    let time = d.getTime();
+    if (time < base - 12 * 3600 * 1000) {
+      const next = new Date(time);
+      next.setDate(next.getDate() + 1);
+      time = next.getTime();
+    }
+    return time;
   }
 
   function projectEnd(tasks, fromMs, fromIndex = 0) {
@@ -1821,14 +2221,14 @@
   }
 
   function computeSchedule(tasks) {
-    const dayStart = anchorMsFor(0);
+    const now = Date.now();
     let cursor = null;
     return tasks.map((t) => {
       if (!t || t.done) return null;
-      const dur = (t.minutes || defaultMinutes) * 60000;
+      const dur = Math.max(0, (t.minutes || defaultMinutes) * 60000);
       let startMs;
       if (t.start != null) {
-        const anchor = dayStart + Math.round(t.start) * 60000;
+        const anchor = anchorMsFor(t.start, cursor != null ? cursor : now);
         startMs = cursor != null ? Math.max(cursor, anchor) : anchor;
       } else if (cursor != null) {
         startMs = cursor;
@@ -1888,6 +2288,8 @@
       }
       els.shadowsInner.appendChild(div);
     });
+    const gutter = Math.max(0, els.input.offsetWidth - els.input.clientWidth - 2);
+    els.shadowsInner.style.paddingRight = `calc(var(--ta-pad-right) + ${gutter}px)`;
     syncShadowScroll();
   }
 
@@ -1907,23 +2309,33 @@
         .map((t) => {
           if (typeof t === 'string') return parseLine(t);
           if (t && typeof t === 'object' && typeof t.text === 'string') {
-            const parsed = parseLine(t.text);
-            const out = { text: parsed.text, minutes: t.minutes ?? parsed.minutes };
-            if (typeof t.start === 'number') out.start = t.start;
-            else if (typeof parsed.start === 'number') out.start = parsed.start;
-            if (t.skipWait) out.skipWait = 1;
-            if (t.done || parsed.done) {
-              out.done = true;
-              out.actualSeconds = typeof t.actualSeconds === 'number' ? t.actualSeconds : null;
+            const out = { text: t.text, minutes: null };
+            if (typeof t.minutes === 'number' && Number.isFinite(t.minutes) && t.minutes > 0) {
+              out.minutes = Math.min(t.minutes, 24 * 60);
             }
-            return out;
+            if (typeof t.start === 'number' && Number.isFinite(t.start)) {
+              out.start = Math.min(1439, Math.max(0, Math.round(t.start)));
+            }
+            if (t.skipWait) out.skipWait = 1;
+            if (typeof t.accumulatedSeconds === 'number' && Number.isFinite(t.accumulatedSeconds) && t.accumulatedSeconds >= 0) {
+              out.accumulatedSeconds = t.accumulatedSeconds;
+            }
+            if (Number.isInteger(t.resets) && t.resets > 0) out.resets = t.resets;
+            if (t.done) {
+              out.done = true;
+              out.actualSeconds = typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) && t.actualSeconds >= 0
+                ? t.actualSeconds
+                : null;
+            }
+            return out.text ? out : null;
           }
           return null;
         })
-        .filter((t) => t && t.text);
-      const index = Math.min(Math.max(0, raw.index | 0), tasks.length);
+        .filter(Boolean);
+      let index = Math.min(Math.max(0, raw.index | 0), tasks.length);
       // migrate lists saved before completion tracking
       for (let i = 0; i < index; i++) if (!tasks[i].done) tasks[i].done = true;
+      while (index < tasks.length && tasks[index].done) index++;
       state = { tasks, index };
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
       if (typeof raw.waitUntil === 'number' && raw.waitUntil > 0) state.waitUntil = raw.waitUntil;
@@ -1939,7 +2351,14 @@
     } catch {}
   }
 
+  let announceTimeout = 0;
+  function announce(text) {
+    clearTimeout(announceTimeout);
+    els.srStatus.textContent = '';
+    announceTimeout = setTimeout(() => { els.srStatus.textContent = text; }, 20);
+  }
   function renderFinished() {
+    announce('All done');
     const last = state.tasks[state.tasks.length - 1];
     const lastTask = typeof last === 'string' ? parseLine(last) : last;
     if (lastTask && lastTask.text) {
@@ -1971,7 +2390,7 @@
     }
     if (name === 'finished') renderFinished();
     els.meta.hidden = name !== 'focus';
-    if (name === 'list') hideUndoToast();
+    if (name === 'list' || name === 'finished') hideUndoToast();
     document.body.classList.toggle('focus-mode', name === 'focus');
     if (name === 'focus') closeSharePopover();
     if (name === 'finished') startCelebration(); else stopCelebration();
@@ -2038,7 +2457,17 @@
 
   let pushEpoch = 0;
   let pushSetupPromise = null;
+  let pushRev = Date.now();
+  let pushAttempted = false;
   let pushArmed = false;
+  try { pushArmed = localStorage.getItem('nowdothis.pushArmed') === '1'; } catch {}
+  function setPushArmed(value) {
+    pushArmed = !!value;
+    try {
+      if (pushArmed) localStorage.setItem('nowdothis.pushArmed', '1');
+      else localStorage.removeItem('nowdothis.pushArmed');
+    } catch {}
+  }
   function b64urlFromBuffer(buffer) {
     let s = '';
     for (const b of new Uint8Array(buffer)) s += String.fromCharCode(b);
@@ -2101,32 +2530,48 @@
   }
   function cancelPush() {
     pushEpoch++;
-    pushArmed = false;
-    if (!PUSH_ENDPOINT || !('Notification' in window) || Notification.permission !== 'granted') return;
-    postPush('/cancel', { id: getDeviceId() });
+    const shouldSend = pushArmed || pushAttempted;
+    pushAttempted = false;
+    setPushArmed(false);
+    if (!PUSH_ENDPOINT || !shouldSend) return;
+    postPush('/cancel', { id: getDeviceId(), rev: ++pushRev });
   }
   function schedulePush(fireAt, title, body, tag) {
     const epoch = ++pushEpoch;
-    pushArmed = false;
-    if (!alarmEnabled || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) return;
+    pushAttempted = true;
+    if (!alarmEnabled || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) {
+      if (!alarmEnabled || !PUSH_ENDPOINT) cancelPush();
+      return;
+    }
+    const rev = ++pushRev;
     getPushSubscription().then(async (sub) => {
       if (!sub || epoch !== pushEpoch || !alarmEnabled) return;
-      const json = sub.toJSON ? sub.toJSON() : {
-        endpoint: sub.endpoint,
-        keys: {
-          p256dh: b64urlFromBuffer(sub.getKey('p256dh')),
-          auth: b64urlFromBuffer(sub.getKey('auth')),
-        },
-      };
+      let json;
+      try {
+        json = sub.toJSON ? sub.toJSON() : {
+          endpoint: sub.endpoint,
+          keys: {
+            p256dh: b64urlFromBuffer(sub.getKey('p256dh')),
+            auth: b64urlFromBuffer(sub.getKey('auth')),
+          },
+        };
+      } catch {
+        pushAttempted = false;
+        return;
+      }
       const ok = await postPush('/schedule', {
         id: getDeviceId(),
         fireAt: Math.round(fireAt),
         title,
         body,
         tag,
+        rev,
         subscription: json,
       });
-      if (epoch === pushEpoch && alarmEnabled) pushArmed = !!ok;
+      if (epoch === pushEpoch && alarmEnabled) {
+        pushAttempted = false;
+        setPushArmed(!!ok);
+      }
     });
   }
   function formatAlarmDuration(seconds) {
@@ -2135,6 +2580,11 @@
     if (seconds >= 60) return `${Math.round(seconds / 60)}min`;
     return `${Math.max(1, Math.round(seconds))}s`;
   }
+  window.addEventListener('message', (event) => {
+    if (!event.data || event.data.type !== 'push-resubscribed') return;
+    pushSetupPromise = null;
+    if (alarmEnabled) updateCurrentPush();
+  });
   function alarmCopy(kind, taskText, durationSeconds) {
     if (kind === 'start') {
       const label = taskText ? taskText.slice(0, 80) : '';
@@ -2214,6 +2664,7 @@
   }
   let flashTimeout = 0;
   function flashScreen() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     els.screenFlash.classList.remove('fire');
     void els.screenFlash.offsetWidth;
     els.screenFlash.classList.add('fire');
@@ -2348,6 +2799,7 @@
     renderTimer();
   }
   function startWaiting(task, anchor) {
+    announce(`Waiting for ${task.text}`);
     freezeTimer();
     stopWaiting();
     waiting = true;
@@ -2383,6 +2835,7 @@
     els.focusActions.hidden = false;
     els.waitActions.hidden = true;
     const text = task.text;
+    announce(`Task: ${text}`);
     els.taskText.textContent = text;
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     // scale the type down for long tasks (sizes are set in CSS per breakpoint)
@@ -2449,14 +2902,26 @@
     e.stopPropagation();
     toggleAlarm();
   });
+  function toggleCompact(compact) {
+    els.timer.classList.toggle('compact', compact);
+    els.timerClock.setAttribute('aria-label', compact ? 'Show full timer' : 'Switch to compact clock');
+  }
   els.timerClock.addEventListener('click', (e) => {
     e.stopPropagation();
-    els.timer.classList.add('compact');
+    toggleCompact(true);
   });
   els.timerMini.addEventListener('click', (e) => {
     e.stopPropagation();
-    els.timer.classList.remove('compact');
+    toggleCompact(false);
   });
+  for (const el of [els.timerClock, els.timerMini]) {
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.click();
+    });
+  }
   els.waitNow.addEventListener('click', () => {
     if (!waiting) return;
     const task = currentTask();
@@ -2495,21 +2960,16 @@
     els.focus.classList.add('celebrating');
     clearTimeout(shuffleId);
     shuffleId = setTimeout(() => {
+      shuffleId = 0;
       els.focus.classList.remove('celebrating');
       fn();
     }, reducedMotion() ? 80 : STRIKE_MS);
   }
 
-  function advanceQuick() {
-    els.focus.classList.remove('celebrating');
-    if (state.index >= state.tasks.length) {
-      clearTimeout(shuffleId);
-      stopTimer();
-      show('finished');
-      return;
-    }
-    renderFocus();
-    els.focus.classList.add('quick');
+  function nextOpenIndex(from = state.index) {
+    let i = from;
+    while (i < state.tasks.length && state.tasks[i] && state.tasks[i].done) i++;
+    return i;
   }
 
   function completeCurrentTask() {
@@ -2519,7 +2979,7 @@
     task.actualSeconds = task.accumulatedSeconds;
     task.done = true;
     freezeTimer();
-    state.index++;
+    state.index = nextOpenIndex(state.index + 1);
     save();
   }
 
@@ -2540,46 +3000,28 @@
     clearTimeout(shuffleId);
     shuffleId = 0;
     lastDoneAt = 0;
-    if (state.index <= 0) {
-      if (!els.undoToast.hidden) hideUndoToast();
-      return;
-    }
+    hideUndoToast();
+    if (state.index <= 0) return;
     state.index--;
     const task = currentTask();
     if (task.done) {
       delete task.done;
       delete task.actualSeconds;
-      delete task.accumulatedSeconds;
-      delete task.resets;
     }
-    save();
     freezeTimer();
+    stopWaiting();
+    save();
     renderFocus();
-    if (!els.undoToast.hidden) {
-      if (state.index > 0) showUndoToast();
-      else hideUndoToast();
-    }
   }
 
   els.done.addEventListener('click', () => {
-    if (waiting) return;
+    if (waiting || shuffleId) return;
     if (!els.focus.classList.contains('active')) return;
     if (state.index >= state.tasks.length) return;
-    const now = performance.now();
-    const rapid = now - lastDoneAt < STRIKE_MS || shuffleId !== 0;
-    lastDoneAt = now;
     completeCurrentTask();
     showUndoToast();
     els.done.blur();
-    if (rapid) {
-      // clicking again before the strike finishes: jump straight to the next task
-      clearTimeout(shuffleId);
-      shuffleId = 0;
-      advanceQuick();
-      return;
-    }
     strikeThen(() => {
-      shuffleId = 0;
       if (state.index >= state.tasks.length) {
         stopTimer();
         show('finished');
@@ -2616,14 +3058,25 @@
   document.addEventListener('click', (e) => {
     if (els.corner.classList.contains('open') && !els.corner.contains(e.target)) setCornerOpen(false);
   });
+  els.finishedUndo.addEventListener('click', undoTask);
   els.again.addEventListener('click', () => {
+    if (state.tasks.length && !confirm('Restart with an empty list?')) return;
     state = { tasks: [], index: 0 };
     save();
     renderList();
   });
 
-  // keyboard: Enter (not while typing in textarea) advances, Escape edits
+  function isInteractiveTarget(target) {
+    if (!(target instanceof Element)) return false;
+    return !!target.closest('input, textarea, select, button, a, summary, details, [contenteditable="true"], [role="button"]');
+  }
+  function isUndoKey(e) {
+    return (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) ||
+      (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey);
+  }
   document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (!els.feedbackModal.hidden) return;
     if (e.target === els.input) {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && els.list.classList.contains('active')) {
         e.preventDefault();
@@ -2631,15 +3084,20 @@
       }
       return;
     }
-    if (!els.focus.classList.contains('active')) return;
+    if (isInteractiveTarget(e.target)) return;
+    if (els.finished.classList.contains('active')) {
+      if (isUndoKey(e)) {
+        e.preventDefault();
+        undoTask();
+      }
+      return;
+    }
+    if (!els.focus.classList.contains('active') || e.repeat) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       if (waiting) els.waitNow.click();
       else els.done.click();
-    } else if (
-      (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) ||
-      (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey)
-    ) {
+    } else if (isUndoKey(e)) {
       e.preventDefault();
       undoTask();
     }
@@ -2775,20 +3233,27 @@
   load();
   const shared = location.hash.match(/^#l=([A-Za-z0-9_-]+)$/);
   if (shared) {
-    history.replaceState(null, '', location.pathname);
-    show('list');
     decodeTasks(shared[1]).then((tasks) => {
-      if (!tasks.length) return;
+      if (!tasks.length) {
+        renderList();
+        els.count.textContent = 'could not open that shared list';
+        return;
+      }
       if (!state.tasks.length || confirmImport(tasks)) {
+        history.replaceState(null, '', location.pathname);
         const next = tasks.findIndex((t) => !t.done);
         state = { tasks, index: next === -1 ? tasks.length : next };
         save();
         if (state.index >= state.tasks.length) show('finished');
         else renderFocus();
       } else {
+        history.replaceState(null, '', location.pathname);
         renderList();
       }
-    }).catch(() => renderList());
+    }).catch(() => {
+      renderList();
+      els.count.textContent = 'could not open that shared list';
+    });
   } else if (!state.tasks.length) renderList();
   else if (state.index >= state.tasks.length) show('finished');
   else renderFocus();

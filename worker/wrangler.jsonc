@@ -5,7 +5,10 @@
   "workers_dev": true,
   "vars": {
     "VAPID_PUBLIC_KEY": "BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ",
-    "VAPID_SUBJECT": "mailto:Hnasarat@gmail.com"
+    "VAPID_SUBJECT": "https://hnasar.github.io/nowdothis/",
+    "ALLOWED_ORIGINS": "https://hnasar.github.io",
+    "GITHUB_REPO": "Hnasar/nowdothis",
+    "FEEDBACK_LABEL": "in-app"
   },
   "durable_objects": {
     "bindings": [
