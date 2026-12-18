@@ -128,6 +128,21 @@ test('wait screen hides next task behind peek and start now has undo', async ({ 
   await expect(page.locator('#wait-actions')).toBeVisible();
 });
 
+test('overdue timed tasks are scheduled from now and match the summary end time', async ({ page }) => {
+  const now = new Date();
+  const minutesNow = now.getHours() * 60 + now.getMinutes();
+  const pastMinutes = Math.max(0, minutesNow - 30);
+  const h24 = Math.floor(pastMinutes / 60);
+  const mins = String(pastMinutes % 60).padStart(2, '0');
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const ap = h24 >= 12 ? 'pm' : 'am';
+  await page.locator('#input').fill(`first - 15\n${h12}:${mins}${ap}: timed - 15`);
+  const count = await page.locator('#count').textContent();
+  const end = (await page.locator('.shadow-end').last().textContent()).trim();
+  expect(count).toContain('planned 30m');
+  expect(count.split('until ')[1].trim()).toBe(end);
+});
+
 test('scheduled intervals continue after a done timed task and never show seconds', async ({ page }) => {
   await page.locator('#input').fill('[x] 7:54am: Plan - 1s\nDress - 3m\n10:15am: prep - 15m');
   const lines = page.locator('.shadow-line');
@@ -186,8 +201,7 @@ test.describe('mobile', () => {
   test('time labels stay inside the editor', async ({ page }) => {
     await page.locator('#input').fill('2pm\nMerge pherrit - 15\nPrep goals - 15');
     const label = page.locator('.shadow-time').first();
-    await expect(label).toContainText('2:00');
-    await expect(label).toContainText('2:15 PM');
+    await expect(label).toHaveText(/\d{1,2}:\d{2}-\d{1,2}:\d{2} (AM|PM)/);
     const fits = await page.evaluate(() => {
       const editor = document.getElementById('editor').getBoundingClientRect();
       return [...document.querySelectorAll('.shadow-time')].every((el) => {

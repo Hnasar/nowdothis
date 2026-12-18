@@ -2922,21 +2922,16 @@
 
   function computeSchedule(tasks) {
     const now = Date.now();
-    let cursor = null;
+    const hasTimed = tasks.some((t) => t && t.start != null);
+    if (!hasTimed) return tasks.map(() => null);
+    let cursor = now;
     return tasks.map((t) => {
-      if (!t) return null;
+      if (!t || t.done) return null;
       const dur = Math.max(0, (t.minutes || defaultMinutes) * 60000);
-      let startMs;
-      if (t.start != null) {
-        const anchor = anchorMsFor(t.start, cursor != null ? cursor : now);
-        startMs = cursor != null ? Math.max(cursor, anchor) : anchor;
-      } else if (cursor != null) {
-        startMs = cursor;
-      } else {
-        return null;
-      }
+      if (t.start != null) cursor = Math.max(cursor, anchorMsFor(t.start, cursor));
+      const startMs = cursor;
       cursor = startMs + dur;
-      return t.done ? null : { startMs, endMs: cursor };
+      return { startMs, endMs: cursor };
     });
   }
 
