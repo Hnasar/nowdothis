@@ -105,8 +105,10 @@
     touch-action: pan-x pan-y;
     display: flex;
     flex-direction: column;
-    height: 100vh;
-    height: 100dvh;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     min-height: 0;
     overflow: hidden;
     overscroll-behavior: none;
@@ -290,6 +292,8 @@
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     touch-action: pan-y;
+    contain: layout style paint;
+    will-change: scroll-position;
     border: 1px solid var(--border-subtle);
     border-radius: 0.5rem;
     transition: border-color 120ms ease;
@@ -4928,9 +4932,8 @@
           applySwipeAt(current, current.pointerX);
         });
       }
-      if (e.cancelable) e.preventDefault();
     }
-  }, { passive: false });
+  }, { passive: true });
   function endSwipePointer(e) {
     if (swipeCandidate && e.pointerId === swipeCandidate.id) {
       swipeCandidate = null;
@@ -5216,37 +5219,6 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  let touchStartX = 0;
-  let touchStartY = 0;
-  let lastTouchY = 0;
-  function canScrollVertically(el, dy) {
-    if (!el) return false;
-    const style = getComputedStyle(el);
-    if (!/(auto|scroll)/.test(style.overflowY)) return false;
-    if (el.scrollHeight <= el.clientHeight + 1) return false;
-    if (dy > 0 && el.scrollTop <= 0) return false;
-    if (dy < 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) return false;
-    return true;
-  }
-  document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) return;
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-    lastTouchY = touchStartY;
-  }, { passive: true });
-  document.addEventListener('touchmove', (e) => {
-    if (e.touches.length !== 1) return;
-    const t = e.touches[0];
-    const dx = t.clientX - touchStartX;
-    const dy = t.clientY - touchStartY;
-    if (Math.abs(dx) >= Math.abs(dy)) return;
-    const target = e.target instanceof Element ? e.target : null;
-    const scrollable = target && target.closest('.editor, .feedback-card, .popover, .tool-panel');
-    const scrollDy = t.clientY - lastTouchY;
-    lastTouchY = t.clientY;
-    if (scrollable && canScrollVertically(scrollable, scrollDy)) return;
-    if (e.cancelable) e.preventDefault();
-  }, { passive: false });
 })();
 </script>
 </body>

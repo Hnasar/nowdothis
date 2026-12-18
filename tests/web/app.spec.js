@@ -175,9 +175,11 @@ test('page itself cannot scroll or be dragged vertically', async ({ page }) => {
     body: getComputedStyle(document.body).overflow,
     pageHeight: document.body.getBoundingClientRect().height,
     viewportHeight: window.innerHeight,
+    bodyPosition: getComputedStyle(document.body).position,
   }));
   expect(overflow.html).toBe('hidden');
   expect(overflow.body).toBe('hidden');
+  expect(overflow.bodyPosition).toBe('fixed');
   expect(overflow.pageHeight).toBeLessThanOrEqual(overflow.viewportHeight + 1);
   await page.mouse.wheel(0, 600);
   await page.waitForTimeout(100);
