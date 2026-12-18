@@ -147,10 +147,11 @@
   .history-nav {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.75rem;
     flex: none;
   }
-  .history-nav button {
+  .history-nav button,
+  .history-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -169,12 +170,25 @@
     opacity: 0.3;
     cursor: default;
   }
-  .history-nav button:focus-visible {
+  .history-action[hidden] { display: none !important; }
+  .history-nav button:focus-visible,
+  .history-action:focus-visible {
     outline: none;
     border-color: var(--border-strong);
     color: var(--fg);
   }
   .history-nav button:disabled:hover { background: transparent; color: var(--muted); }
+  .history-action svg { display: block; pointer-events: none; }
+  #history-undo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--action-side-height);
+    padding: 0 var(--action-side-padding-x);
+    font-size: var(--action-side-font);
+    line-height: 1;
+    white-space: nowrap;
+  }
   .editor {
     --ta-pad: 1.25rem;
     --ta-pad-right: 10.5rem;
@@ -1339,7 +1353,9 @@
       <p class="summary" id="count"></p>
       <div class="meta-right">
         <button id="clear" type="button" hidden>clear</button>
-        <button id="history-current" class="primary ready-inline" type="button" hidden>current</button>
+        <button id="history-undo" type="button" hidden>undo</button>
+        <button id="history-reuse" class="history-action" type="button" aria-label="Reuse list" title="Reuse list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+        <button id="history-delete" class="history-action" type="button" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
         <button id="ready" class="primary ready-inline" type="button">start</button>
         <div class="tools">
           <details class="tool">
@@ -1474,7 +1490,8 @@
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
-    listLabel: $('list-label'), historyPrev: $('history-prev'), historyNext: $('history-next'), historyCurrent: $('history-current'),
+    listLabel: $('list-label'), historyPrev: $('history-prev'), historyNext: $('history-next'),
+    historyUndo: $('history-undo'), historyReuse: $('history-reuse'), historyDelete: $('history-delete'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
     waitNow: $('wait-now'), waitAlarm: $('wait-alarm'), screenFlash: $('screen-flash'),
@@ -3391,6 +3408,59 @@
     const m = total % 60;
     return m ? `${h}h${m}m` : `${h}h`;
   }
+  let historyUndoState = null;
+  let historyUndoTimer = 0;
+  function hideHistoryUndo() {
+    clearTimeout(historyUndoTimer);
+    historyUndoTimer = 0;
+    historyUndoState = null;
+    els.historyUndo.hidden = true;
+  }
+  function showHistoryUndo(run, index, pos) {
+    clearTimeout(historyUndoTimer);
+    historyUndoState = { run, index, pos };
+    els.historyUndo.hidden = false;
+    historyUndoTimer = setTimeout(() => {
+      historyUndoTimer = 0;
+      historyUndoState = null;
+      els.historyUndo.hidden = true;
+    }, 4000);
+  }
+  function historyDraftWithoutDone(draft) {
+    const entries = parseDocument(draft).filter((e) => e.task);
+    const lines = draft.split('\n');
+    entries.forEach((entry) => {
+      lines[entry.line] = setLineDone(lines[entry.line], false);
+    });
+    return lines.join('\n');
+  }
+  function reuseHistoryRun(run) {
+    if (state.tasks.length && !confirm('Replace current list with this one?')) return;
+    archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
+    const text = historyDraftWithoutDone(run.draft);
+    const tasks = parse(text);
+    state = { tasks, index: 0, draft: text };
+    save();
+    renderList();
+  }
+  function deleteHistoryRun(run, pos) {
+    const store = loadHistoryStore();
+    const index = store.runs.findIndex((r) => r.id === run.id);
+    if (index < 0) return;
+    const [removed] = store.runs.splice(index, 1);
+    saveHistoryStore(store);
+    showHistoryUndo(removed, index, pos);
+    const runs = loadHistoryStore().runs;
+    if (!runs.length) {
+      historyPos = 0;
+      renderList();
+      return;
+    }
+    historyPos = Math.min(pos, runs.length);
+    renderHistoryRun(runs[runs.length - historyPos]);
+    updateHistoryNav();
+  }
+
   function historySummaryText(run) {
     const planned = formatCompactDuration(run.expectedMinutes);
     const actual = formatCompactDuration((run.actualSeconds || 0) / 60);
@@ -3405,7 +3475,8 @@
     els.listLabel.textContent = `Past list · ${formatHistoryWhen(run.endedAt)}`;
     els.ready.hidden = true;
     els.clear.hidden = true;
-    els.historyCurrent.hidden = false;
+    els.historyReuse.hidden = false;
+    els.historyDelete.hidden = false;
     els.count.textContent = historySummaryText(run);
     updateShadows();
   }
@@ -3456,7 +3527,8 @@
     els.input.readOnly = false;
     els.input.value = text;
     els.listLabel.textContent = 'Now do this';
-    els.historyCurrent.hidden = true;
+    els.historyReuse.hidden = true;
+    els.historyDelete.hidden = true;
     els.ready.hidden = false;
     updateCount();
     show('list');
@@ -4382,6 +4454,7 @@
 
   els.clearHistory.addEventListener('click', () => {
     if (!confirm('Clear all history?')) return;
+    hideHistoryUndo();
     try { localStorage.removeItem(HISTORY_KEY); } catch {}
     if (historyPos > 0) {
       renderList();
@@ -4397,7 +4470,33 @@
     if (!els.list.classList.contains('active')) return;
     if (historyPos > 0) setHistoryPos(historyPos - 1);
   });
-  els.historyCurrent.addEventListener('click', goLiveFromHistory);
+  els.historyReuse.addEventListener('click', () => {
+    if (historyPos <= 0) return;
+    const runs = loadHistoryStore().runs;
+    const run = runs[runs.length - historyPos];
+    if (run) reuseHistoryRun(run);
+  });
+  els.historyDelete.addEventListener('click', () => {
+    if (historyPos <= 0) return;
+    const runs = loadHistoryStore().runs;
+    const run = runs[runs.length - historyPos];
+    if (run) deleteHistoryRun(run, historyPos);
+  });
+  els.historyUndo.addEventListener('click', () => {
+    if (!historyUndoState) return;
+    const { run, index, pos } = historyUndoState;
+    hideHistoryUndo();
+    const store = loadHistoryStore();
+    if (!store.runs.some((r) => r.id === run.id)) {
+      store.runs.splice(Math.min(index, store.runs.length), 0, run);
+      saveHistoryStore(store);
+    }
+    updateHistoryNav();
+    if (els.list.classList.contains('active')) {
+      const runs = loadHistoryStore().runs;
+      if (runs.length) setHistoryPos(Math.min(pos, runs.length));
+    }
+  });
   document.addEventListener('keydown', (e) => {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

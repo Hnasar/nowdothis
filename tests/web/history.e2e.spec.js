@@ -37,7 +37,8 @@ test('back/forward arrows browse past runs and preserve the live draft', async (
   await expect(page.locator('#count')).toHaveText(/2m planned\s+0m actual/);
   await expect(page.locator('#ready')).toBeHidden();
   await expect(page.locator('#clear')).toBeHidden();
-  await expect(page.locator('#history-current')).toBeVisible();
+  await expect(page.locator('#history-reuse')).toBeVisible();
+  await expect(page.locator('#history-delete')).toBeVisible();
   await expect(page.locator('#history-prev')).toBeDisabled();
   await expect(page.locator('#history-next')).toBeEnabled();
 
@@ -46,7 +47,8 @@ test('back/forward arrows browse past runs and preserve the live draft', async (
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
   await expect(page.locator('#input')).toHaveValue('fresh live draft - 5');
   await expect(page.locator('#ready')).toBeVisible();
-  await expect(page.locator('#history-current')).toBeHidden();
+  await expect(page.locator('#history-reuse')).toBeHidden();
+  await expect(page.locator('#history-delete')).toBeHidden();
   await expect(page.locator('#history-prev')).toBeEnabled();
   await expect(page.locator('#history-next')).toBeDisabled();
 
@@ -141,6 +143,38 @@ test('settings clear history empties history without touching the live list', as
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.locator('#finished-edit').click();
   await expect(page.locator('#history-prev')).toBeDisabled();
+});
+
+test('past view reuse resets tasks and delete has temporary undo', async ({ page }) => {
+  await page.locator('#input').fill('old task - 5');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.locator('#finished-edit').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#clear').click();
+  await expect(page.locator('#input')).toHaveValue('');
+
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#history-reuse')).toBeVisible();
+  await expect(page.locator('#history-delete')).toBeVisible();
+  await page.locator('#history-reuse').click();
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#input')).toHaveValue('old task - 5');
+  await expect(page.locator('#ready')).toBeVisible();
+  const reused = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')).tasks[0]);
+  expect(reused.done).toBeFalsy();
+
+  await page.locator('#history-prev').click();
+  await page.locator('#history-delete').click();
+  await expect(page.locator('#history-undo')).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.length)).toBe(0);
+  await page.locator('#history-undo').click();
+  await expect(page.locator('#history-undo')).toBeHidden();
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#input')).toHaveValue(/\[x\] old task - 5 took /);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.length)).toBe(1);
 });
 
 test('history survives reload, and malformed history falls back safely', async ({ page }) => {

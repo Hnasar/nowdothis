@@ -17,7 +17,7 @@ The arrows should feel like browser history: the live list is the “current pag
 
 - Cross-device sync or accounts.
 - Editing past history runs in place.
-- Reusing/restarting a past list (Phase 2; possible via an action inside the history view).
+- Editing a past run in place (reuse creates a fresh pending live list).
 - Analytics, streaks, charts, notifications, import/export.
 
 ## Navigation placement & controls
@@ -64,8 +64,8 @@ Now do this                         [ ← ] [ → ]
 - Bottom row:
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
     - Two lines: `1h20m planned` then `1h12m actual`
-  - `start` is replaced by a single **current** button (same sizing as `start` or side sizing if width constrained) that returns to live view at position 0.
-  - `clear` hidden; `?` help button can remain.
+  - `start` is replaced by two circular icon buttons: **reuse** (loads the past run's tasks as a fresh pending live list) and **delete** (removes the run; shows a temporary **undo** button for ~4s).
+  - `clear` hidden; `?` help button remains. Back to live is via **→** arrows or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.
 - `Esc` in past-run view:
   1. closes any open tray/popover/details first (existing behavior),
@@ -169,6 +169,6 @@ Add Playwright e2e tests:
 
 ## Open questions
 
-1. **Reuse past list**: add a `reuse` action in past view (Phase 2) to load that draft as a new live list? (Recommended Phase 2.)
-2. Should partial runs appear in arrows history or only fully completed runs? (Recommended: include partial runs labeled clearly.)
+1. **Reuse past list**: implemented in past view; removes completed markers and `took` actual-time suffixes, replaces the current live list after confirmation when non-empty.
+2. Partial runs appear in arrows history with the same compact planned/actual summary.
 3. Should undo from finished screen always remove the last archived run, or only within a short undo window? (Recommended: finished-screen `undo` removes the just-archived snapshot until the user leaves/mutates it.)
