@@ -192,9 +192,8 @@
     position: absolute;
     right: 0;
     bottom: calc(100% + 0.5rem);
-    font-size: 0.8rem;
-    letter-spacing: -0.04em;
   }
+  #history-jump svg { display: block; pointer-events: none; }
   #history-jump:not([hidden]) {
     animation: history-jump-in 240ms cubic-bezier(.22,.8,.28,1);
   }
@@ -1395,7 +1394,7 @@
       <div class="history-nav" id="history-nav" aria-label="List history" hidden>
         <button id="history-prev" type="button" aria-label="Previous list" title="Previous list" disabled>←</button>
         <div class="history-next-wrap">
-          <button id="history-jump" type="button" aria-label="Go to current list" title="Go to current list" hidden>&gt;&gt;</button>
+          <button id="history-jump" type="button" aria-label="Go to current list" title="Go to current list" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l7 6-7 6V6Z"/><path d="M13 6l7 6-7 6V6Z"/></svg></button>
           <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
         </div>
       </div>
