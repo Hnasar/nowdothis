@@ -272,10 +272,11 @@
   }
   .swipe-clone,
   .list-body.swiping {
-    will-change: transform;
+    will-change: transform, opacity;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     transform: translate3d(0, 0, 0);
+    contain: layout style;
   }
   .swipe-clone *,
   .list-body.swiping * { transition: none !important; }
@@ -3108,6 +3109,7 @@
     els.shadowsInner.textContent = '';
     const measure = [];
     const textNodes = [];
+    const fragment = document.createDocumentFragment();
     lines.forEach((line, i) => {
       const div = document.createElement('div');
       div.className = doneLines.has(i) ? 'shadow-line done' : 'shadow-line';
@@ -3133,8 +3135,9 @@
         div.appendChild(span);
         measure.push([start, end]);
       }
-      els.shadowsInner.appendChild(div);
+      fragment.appendChild(div);
     });
+    els.shadowsInner.appendChild(fragment);
     els.shadowsInner.style.removeProperty('--shadow-start-w');
     els.shadowsInner.style.removeProperty('--shadow-end-w');
     let maxStart = 0, maxEnd = 0;
@@ -3147,27 +3150,21 @@
       els.shadowsInner.style.setProperty('--shadow-end-w', `${Math.ceil(maxEnd)}px`);
     }
     if (matchMedia('(max-width: 600px)').matches) {
-      const range = document.createRange();
-      for (const { div, text } of textNodes) {
-        range.selectNodeContents(text);
-        const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
-        const visualLines = [];
-        for (const rect of rects) {
-          const top = Math.round(rect.top);
-          if (!visualLines.some((l) => Math.abs(l.top - top) < 2)) {
-            visualLines.push({ top, cy: rect.top + rect.height / 2 });
-          }
+      const lineHeight = parseFloat(getComputedStyle(els.shadowsInner).lineHeight) || 24;
+      const wrapSpecs = [];
+      for (const { div } of textNodes) {
+        const visualLines = Math.round(div.getBoundingClientRect().height / lineHeight);
+        for (let i = 1; i < visualLines; i++) {
+          wrapSpecs.push({ div, top: i * lineHeight + lineHeight / 2 });
         }
-        if (visualLines.length < 2) continue;
-        const divTop = div.getBoundingClientRect().top;
-        for (let i = 1; i < visualLines.length; i++) {
-          const mark = document.createElement('span');
-          mark.className = 'wrap-mark';
-          mark.setAttribute('aria-hidden', 'true');
-          mark.textContent = '↳';
-          mark.style.top = `${visualLines[i].cy - divTop}px`;
-          div.appendChild(mark);
-        }
+      }
+      for (const spec of wrapSpecs) {
+        const mark = document.createElement('span');
+        mark.className = 'wrap-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = '↳';
+        mark.style.top = `${spec.top}px`;
+        spec.div.appendChild(mark);
       }
     }
     fitInputHeight();
@@ -4687,9 +4684,6 @@
     clone.style.width = `${width}px`;
     clone.style.transform = `translate3d(${dx}px, 0, 0)`;
     clone.style.transition = 'none';
-    const cloneEditor = clone.querySelector('.editor');
-    if (cloneEditor) cloneEditor.scrollTop = sourceScroll;
-    els.list.appendChild(clone);
     let targetHeader;
     if (newListTarget) {
       archiveCurrentRun(false, true);
@@ -4702,6 +4696,16 @@
       targetHeader = snapshotHeader();
     }
     restoreHeader(sourceHeader);
+    els.list.appendChild(clone);
+    if (sourceScroll) {
+      const cloneEditor = clone.querySelector('.editor');
+      if (cloneEditor) {
+        cloneEditor.style.overflow = 'hidden';
+        for (const child of cloneEditor.children) {
+          child.style.transform = `translate3d(0, ${-sourceScroll}px, 0)`;
+        }
+      }
+    }
     const labelClone = document.createElement('span');
     labelClone.className = `${els.listLabel.className} swipe-label-clone`;
     labelClone.textContent = targetHeader.label;
@@ -4719,8 +4723,8 @@
     nav.style.setProperty('--swipe-progress', '0');
     nav.classList.remove('swipe-animating');
     nav.classList.add('swipe-dragging');
-    const width2 = Math.max(1, body.getBoundingClientRect().width);
-    const gap2 = Math.max(16, Math.min(28, width2 * 0.06));
+    const width2 = width;
+    const gap2 = gap;
     body.style.transition = 'none';
     body.classList.add('swiping');
     body.style.transform = `translate3d(${(dir > 0 ? -(width2 + gap2) : width2 + gap2) + dx}px, 0, 0)`;
