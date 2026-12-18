@@ -25,6 +25,7 @@ test('text above and below the editor are equally spaced and share typography', 
       };
       return {
         label: box('.list-head .label'),
+        arrows: box('.history-nav button'),
         editor: box('#editor'),
         summary: box('.summary'),
         labelStyle: style('.list-head .label'),
@@ -34,6 +35,7 @@ test('text above and below the editor are equally spaced and share typography', 
     const above = metrics.editor.top - metrics.label.bottom;
     const below = metrics.summary.top - metrics.editor.bottom;
     expect(Math.abs(above - below)).toBeLessThan(0.5);
+    expect(Math.abs(metrics.editor.top - metrics.arrows.bottom - above)).toBeLessThan(0.5);
     expect(metrics.labelStyle).toEqual(metrics.summaryStyle);
   }
 });
