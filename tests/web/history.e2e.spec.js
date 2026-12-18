@@ -313,7 +313,7 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('swiping left from a non-empty live list starts a new archived list', async ({ page }) => {
+test('swiping left pulls to reveal a primed new-list button and archives on release', async ({ page }) => {
   await page.locator('#input').fill('pending task - 5');
   await expect(page.locator('#history-nav')).toBeHidden();
   const box = await page.locator('#list-body').boundingBox();
@@ -326,11 +326,86 @@ test('swiping left from a non-empty live list starts a new archived list', async
       bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
     }));
   }, { type, x, y });
+  const bodyX = () => page.evaluate(() => {
+    const m = document.getElementById('list-body').style.transform.match(/translate3d\((-?[\d.]+)px/);
+    return m ? parseFloat(m[1]) : 0;
+  });
+  const pullState = () => page.evaluate(() => {
+    const pull = document.getElementById('new-list-pull');
+    const button = pull.querySelector('.new-list-pull-button');
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(button).transform);
+    return {
+      opacity: parseFloat(pull.style.opacity || '0'),
+      primed: pull.classList.contains('primed'),
+      buttonScale: matrix.a,
+      clones: document.querySelectorAll('.swipe-clone').length,
+      history: localStorage.getItem('nowdothis.history.v1'),
+      input: document.getElementById('input').value,
+    };
+  });
 
+  // Partial pull: increasing friction moves the list less than the finger and reveals the button.
   await fire('pointerdown', startX);
-  await fire('pointermove', startX - dx);
-  await fire('pointerup', startX - dx);
-  await page.waitForTimeout(500);
+  await fire('pointermove', startX - 60);
+  await expect.poll(async () => -(await bodyX())).toBeGreaterThan(20);
+  const smallX = await bodyX();
+  expect(-smallX).toBeLessThan(60);
+  let state = await pullState();
+  expect(state.opacity).toBeGreaterThan(0);
+  expect(state.primed).toBe(false);
+  expect(state.clones).toBe(0);
+  expect(state.history).toBeNull();
+  expect(state.input).toBe('pending task - 5');
+
+  // Past the threshold: more friction, and the button becomes primed.
+  await fire('pointermove', startX - 190);
+  await expect.poll(async () => (await pullState()).primed).toBe(true);
+  const primedX = await bodyX();
+  expect(-primedX).toBeGreaterThan(-smallX);
+  expect(-primedX - (-smallX)).toBeLessThan(190 - 60);
+  expect(-primedX).toBeLessThan(190);
+  await expect.poll(async () => (await pullState()).buttonScale).toBeGreaterThan(1);
+  state = await pullState();
+  expect(state.clones).toBe(0);
+  expect(state.history).toBeNull();
+
+  // Backing off below the threshold unprimes and returns the list without archiving.
+  await fire('pointermove', startX - 60);
+  await expect.poll(async () => (await pullState()).primed).toBe(false);
+  expect(Math.abs((await bodyX()) - smallX)).toBeLessThan(1);
+  state = await pullState();
+  expect(state.clones).toBe(0);
+  expect(state.history).toBeNull();
+  expect(state.input).toBe('pending task - 5');
+
+  // Releasing below the threshold snaps back to the live list.
+  await fire('pointerup', startX - 60);
+  await page.waitForTimeout(300);
+  expect(await bodyX()).toBe(0);
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+  await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
+  expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
+  await expect(page.locator('#input')).toHaveValue('pending task - 5');
+
+  // Releasing while primed fires the button animation and opens a new archived live list.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - 190);
+  await expect.poll(async () => (await pullState()).primed).toBe(true);
+  await fire('pointerup', startX - 190);
+  const firing = await page.evaluate(() => ({
+    firing: document.getElementById('new-list-pull').classList.contains('firing'),
+    clones: document.querySelectorAll('.swipe-clone').length,
+    cloneTransition: document.querySelector('.swipe-clone').style.transition,
+    buttonAnimation: getComputedStyle(document.querySelector('#new-list-pull .new-list-pull-button')).animationName,
+  }));
+  expect(firing.firing).toBe(true);
+  expect(firing.clones).toBe(1);
+  expect(firing.cloneTransition).toContain('transform');
+  expect(firing.buttonAnimation).toBe('new-list-fire');
+  await page.waitForTimeout(600);
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  await expect(page.locator('#new-list-pull')).not.toHaveClass(/primed|firing/);
+  await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
   await expect(page.locator('#input')).toHaveValue('');
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#history-nav')).toBeVisible();
@@ -348,6 +423,7 @@ test('swiping left from a non-empty live list starts a new archived list', async
   await expect(page.locator('.swipe-clone')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs)).toHaveLength(1);
   expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
+  await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
 
   // Swipe right from the new live list reveals the archived list.
   await fire('pointerdown', startX);
