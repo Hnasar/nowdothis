@@ -3349,12 +3349,17 @@
     }
   }
 
+  function formatHistoryDuration(minutes) {
+    const total = Math.max(0, Math.floor(minutes));
+    if (total < 60) return `${total}m`;
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return m ? `${h}h${m}m` : `${h}h`;
+  }
   function historySummaryText(run) {
-    const actual = formatHrMin((run.actualSeconds || 0) / 60);
-    if (run.completed) {
-      return `${run.completedTasks} ${run.completedTasks === 1 ? 'task' : 'tasks'} / ${formatHrMin(run.expectedMinutes)} planned / ${actual} actual`;
-    }
-    return `${run.completedTasks} of ${run.totalTasks} tasks / ${actual} actual`;
+    const planned = formatHistoryDuration(run.expectedMinutes);
+    const actual = formatHistoryDuration((run.actualSeconds || 0) / 60);
+    return `${planned} planned / ${actual} actual`;
   }
 
   function renderHistoryRun(run) {

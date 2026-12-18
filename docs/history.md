@@ -62,9 +62,8 @@ Now do this                         [ ← ] [ → ]
   - `PAST LIST · Wed, Dec 17, 2:14 PM`
   - Kept uppercase/muted like the existing label, truncating gracefully on narrow screens.
 - Bottom row:
-  - Summary line shows that run's stats instead of live totals:
-    - Finished run: `5 tasks / 1 hr 20 min planned / 1 hr 12 min actual`
-    - Partial run: `3 of 5 tasks / 1 hr 12 min actual`
+  - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
+    - `1h20m planned / 1h12m actual`
   - `start` is replaced by a single **current** button (same sizing as `start` or side sizing if width constrained) that returns to live view at position 0.
   - `clear` hidden; `?` help button can remain.
   - The status bar / timer stays hidden as it is on the list screen.
