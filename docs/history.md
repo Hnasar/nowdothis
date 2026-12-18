@@ -63,7 +63,7 @@ Now do this                         [ ← ] [ → ]
   - Kept uppercase/muted like the existing label, truncating gracefully on narrow screens.
 - Bottom row:
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
-    - Two lines: `1h20m planned` then `1h12m actual`
+    - Two lines: `planned 1h20m` then `actual 1h12m`
   - `start` is replaced by two circular icon buttons: **reuse** (loads the past run's tasks as a fresh pending live list) and **delete** (removes the run; shows a temporary **undo** button for ~4s).
   - `clear` hidden; `?` help button remains. Back to live is via **→** arrows or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.

@@ -3464,7 +3464,7 @@
   function historySummaryText(run) {
     const planned = formatCompactDuration(run.expectedMinutes);
     const actual = formatCompactDuration((run.actualSeconds || 0) / 60);
-    return `${planned} planned\n${actual} actual`;
+    return `planned ${planned}\nactual ${actual}`;
   }
 
   function renderHistoryRun(run) {
@@ -3546,7 +3546,7 @@
     const mins = open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
     const end = new Date(projectEnd(tasks, Date.now(), 0));
     const durationLabel = formatCompactDuration(mins);
-    els.count.textContent = `${durationLabel} planned\nuntil ${shortTimeFmt.format(end)}`;
+    els.count.textContent = `planned ${durationLabel}\nuntil ${shortTimeFmt.format(end)}`;
   }
   setInterval(() => {
     if (els.list.classList.contains('active') && historyPos === 0) updateCount();
