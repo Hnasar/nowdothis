@@ -47,6 +47,18 @@ test('finishing a list shows done actions, edit -> clear, and undo/restart work'
   expect(saved.tasks).toEqual([]);
 });
 
+test('done tasks store expected and actual time using took', async ({ page }) => {
+  await page.locator('#input').fill('[x] finished - 30 took 10m');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')).tasks[0]);
+  expect(saved.done).toBe(true);
+  expect(saved.minutes).toBe(30);
+  expect(saved.actualSeconds).toBe(600);
+  await page.locator('#ready').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.locator('#finished-edit').click();
+  await expect(page.locator('#input')).toHaveValue('[x] finished - 30 took 10m');
+});
+
 test('share link round-trips through import', async ({ page }) => {
   await page.locator('#input').fill('alpha - 5\n2pm: beta - 10');
   await openTray(page);

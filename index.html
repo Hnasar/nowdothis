@@ -2761,6 +2761,16 @@
     return { minutes: Math.min(minutes, 24 * 60), rest: text.slice(0, m.index).trim() };
   }
 
+  function parseTookSuffix(text) {
+    const m = text.match(/\s+took\s+((?:\d+(?:\.\d+)?|\.\d+))\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*$/i);
+    if (!m) return null;
+    const n = parseFloat(m[1]);
+    const unit = m[2].toLowerCase();
+    const seconds = unit.startsWith('h') ? n * 3600 : unit.startsWith('s') ? n : n * 60;
+    if (!(seconds >= 0)) return null;
+    return { seconds: Math.round(seconds), rest: text.slice(0, m.index).trim() };
+  }
+
   function parseTimeToken(text) {
     const s = text.trim();
     const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
@@ -2838,13 +2848,21 @@
       let body = textLine;
       const inline = parseInlineTime(textLine);
       if (inline) { start = inline.time; body = inline.rest; }
+      let actualSeconds = null;
+      if (done) {
+        const took = parseTookSuffix(body);
+        if (took) { actualSeconds = took.seconds; body = took.rest; }
+      }
       const dur = parseDuration(body);
       if (dur && dur.rest) body = dur.rest;
       if (!body) return;
       const task = { text: body, minutes: dur ? dur.minutes : null };
       if (start != null) { task.start = start; pendingAnchor = null; }
       else if (pendingAnchor != null && !done) { task.start = pendingAnchor; pendingAnchor = null; }
-      if (done) task.done = true;
+      if (done) {
+        task.done = true;
+        if (actualSeconds != null) task.actualSeconds = actualSeconds;
+      }
       entries.push({ line, task });
     });
     return entries;
@@ -3150,22 +3168,26 @@
     if (minutes >= 1) return `${clean(minutes)}m`;
     return `${clean(minutes * 60)}s`;
   }
+  function formatActualSecondsToken(seconds) {
+    return formatDurationToken(Math.max(1, Math.round(seconds)) / 60);
+  }
+
   function taskLine(t) {
     if (typeof t === 'string') return t;
     const prefix = t.start != null ? `${fmtTimeToken(t.start)}: ` : '';
+    const planned = t.minutes ? ` - ${formatDurationToken(t.minutes)}` : '';
     if (t.done) {
-      if (t.actualSeconds != null) {
-        if (t.actualSeconds < 60) return `[x] ${prefix}${t.text} - ${Math.max(1, Math.round(t.actualSeconds))}s`;
-        const mins = Math.max(1, Math.round(t.actualSeconds / 60));
-        return `[x] ${prefix}${t.text} - ${mins} min`;
+      let line = `[x] ${prefix}${t.text}${planned}`;
+      if (typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) && t.actualSeconds >= 0) {
+        line += ` took ${formatActualSecondsToken(t.actualSeconds)}`;
       }
-      return t.minutes ? `[x] ${prefix}${t.text} - ${formatDurationToken(t.minutes)}` : `[x] ${prefix}${t.text}`;
+      return line;
     }
-    if (!t.minutes) return `${prefix}${t.text}`;
-    return `${prefix}${t.text} - ${formatDurationToken(t.minutes)}`;
+    return `${prefix}${t.text}${planned}`;
   }
 
-  function setLineDone(raw, done) {
+  const TOOK_SUFFIX_RE = /\s+took\s+(?:\d+(?:\.\d+)?|\.\d+)\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*$/i;
+  function setLineDone(raw, done, task) {
     const indentMatch = raw.match(/^\s*/);
     const indent = indentMatch ? indentMatch[0] : '';
     let rest = raw.slice(indent.length);
@@ -3173,17 +3195,21 @@
     const bulletPrefix = bullet ? bullet[0] : '';
     rest = rest.slice(bulletPrefix.length);
     const check = rest.match(/^\[([ xX]?)\]\s+/);
+    let line = raw;
     if (done) {
       if (check) {
-        if (/x/i.test(check[1])) return raw;
-        return `${indent}${bulletPrefix}${rest.replace(/^\[[ xX]?\]/, '[x]')}`;
+        if (!/x/i.test(check[1])) line = `${indent}${bulletPrefix}${rest.replace(/^\[[ xX]?\]/, '[x]')}`;
+      } else {
+        line = `${indent}${bulletPrefix}[x] ${rest}`;
       }
-      return `${indent}${bulletPrefix}[x] ${rest}`;
+      if (task && typeof task.actualSeconds === 'number' && Number.isFinite(task.actualSeconds) && task.actualSeconds >= 0) {
+        line = `${line.replace(TOOK_SUFFIX_RE, '').replace(/\s+$/, '')} took ${formatActualSecondsToken(task.actualSeconds)}`;
+      }
+    } else {
+      if (check && /x/i.test(check[1])) line = `${indent}${bulletPrefix}${rest.slice(check[0].length)}`;
+      line = line.replace(TOOK_SUFFIX_RE, '');
     }
-    if (check && /x/i.test(check[1])) {
-      return `${indent}${bulletPrefix}${rest.slice(check[0].length)}`;
-    }
-    return raw;
+    return line;
   }
   function newId() {
     if (crypto.randomUUID) return crypto.randomUUID();
@@ -3419,7 +3445,7 @@
     }
     const lines = draft.split('\n');
     entries.forEach((entry, i) => {
-      lines[entry.line] = setLineDone(lines[entry.line], !!state.tasks[i].done);
+      lines[entry.line] = setLineDone(lines[entry.line], !!state.tasks[i].done, state.tasks[i]);
     });
     return lines.join('\n');
   }
