@@ -4591,10 +4591,11 @@
         pointerX: e.clientX,
       };
       body.style.transition = 'none';
-      body.style.transform = 'translateX(0px)';
+      body.style.transform = 'translate3d(0, 0, 0)';
       body.classList.add('swiping');
       return;
     }
+    const gap = Math.max(16, Math.min(28, width * 0.06));
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
     const clone = body.cloneNode(true);
@@ -4613,16 +4614,19 @@
     const targetHeader = snapshotHeader();
     restoreHeader(sourceHeader);
     const width2 = Math.max(1, body.getBoundingClientRect().width);
+    const gap2 = Math.max(16, Math.min(28, width2 * 0.06));
     body.style.transition = 'none';
     body.classList.add('swiping');
-    body.style.transform = `translate3d(${(dir > 0 ? -width2 : width2) + dx}px, 0, 0)`;
+    body.style.transform = `translate3d(${(dir > 0 ? -(width2 + gap2) : width2 + gap2) + dx}px, 0, 0)`;
+    body.style.opacity = '0.75';
     swipeState = {
       id: candidate.id,
       edge: false,
       startX: candidate.startX,
       dir,
       width: width2,
-      dx: Math.max(0, Math.min(width2, dir > 0 ? dx : -dx)) * dir,
+      gap: gap2,
+      dx: 0,
       sourcePos,
       targetPos,
       sourceScroll,
@@ -4637,6 +4641,7 @@
       raf: 0,
       pointerX: e.clientX,
     };
+    applySwipeAt(swipeState, e.clientX);
   }
   function applySwipeAt(s, clientX) {
     if (!s || !s.dir) return;
@@ -4647,13 +4652,17 @@
       return;
     }
     const raw = clientX - s.startX;
+    const track = s.width + s.gap;
     const dx = s.dir > 0
-      ? Math.max(0, Math.min(s.width, raw))
-      : Math.min(0, Math.max(-s.width, raw));
+      ? Math.max(0, Math.min(track, raw))
+      : Math.min(0, Math.max(-track, raw));
     s.dx = dx;
+    const progress = Math.min(1, Math.abs(dx) / track);
     s.clone.style.transform = `translate3d(${dx}px, 0, 0)`;
-    const targetOffset = (s.dir > 0 ? -s.width : s.width) + dx;
+    s.clone.style.opacity = `${(1 - 0.25 * progress).toFixed(3)}`;
+    const targetOffset = (s.dir > 0 ? -track : track) + dx;
     els.listBody.style.transform = `translate3d(${targetOffset}px, 0, 0)`;
+    els.listBody.style.opacity = `${(0.75 + 0.25 * progress).toFixed(3)}`;
   }
   function finishSwipe(e, cancelled = false) {
     const s = swipeState;
@@ -4674,30 +4683,37 @@
       setTimeout(() => {
         body.style.transition = '';
         body.style.transform = '';
+        body.style.opacity = '';
         body.classList.remove('swiping');
       }, 260);
       return;
     }
     const dx = s.dx;
+    const track = s.width + s.gap;
     const moved = s.dir > 0 ? dx : -dx;
     const commit = !cancelled && (moved > s.width * 0.25 || (Math.sign(velocity) === s.dir && Math.abs(velocity) > 0.35));
-    const remaining = commit ? s.width - Math.abs(dx) : Math.abs(dx);
+    const remaining = commit ? track - Math.abs(dx) : Math.abs(dx);
     const speed = Math.max(0.3, Math.min(2, Math.abs(velocity)));
     const duration = Math.round(Math.min(420, Math.max(190, (remaining / speed) * 0.9)));
-    s.clone.style.transition = `transform ${duration}ms ${SWIPE_EASE}`;
-    body.style.transition = `transform ${duration}ms ${SWIPE_EASE}`;
+    s.clone.style.transition = `transform ${duration}ms ${SWIPE_EASE}, opacity ${duration}ms ${SWIPE_EASE}`;
+    body.style.transition = `transform ${duration}ms ${SWIPE_EASE}, opacity ${duration}ms ${SWIPE_EASE}`;
     if (commit) {
-      const outX = s.dir > 0 ? s.width : -s.width;
+      const outX = s.dir > 0 ? track : -track;
       s.clone.style.transform = `translate3d(${outX}px, 0, 0)`;
+      s.clone.style.opacity = '0.75';
       body.style.transform = 'translate3d(0, 0, 0)';
+      body.style.opacity = '1';
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
-      body.style.transform = `translate3d(${s.dir > 0 ? -s.width : s.width}px, 0, 0)`;
+      s.clone.style.opacity = '1';
+      body.style.transform = `translate3d(${s.dir > 0 ? -track : track}px, 0, 0)`;
+      body.style.opacity = '0.75';
     }
     setTimeout(() => {
       if (commit) {
         body.style.transition = '';
         body.style.transform = '';
+        body.style.opacity = '';
         body.classList.remove('swiping');
         s.clone.remove();
         restoreHeader(s.targetHeader);
@@ -4706,6 +4722,7 @@
       } else {
         body.style.transition = '';
         body.style.transform = '';
+        body.style.opacity = '';
         body.classList.remove('swiping');
         setHistoryPos(s.sourcePos);
         els.editor.scrollTop = s.sourceScroll;

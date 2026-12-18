@@ -206,12 +206,25 @@ test('swiping left/right navigates history with finger-following preview', async
   await fire('pointermove', startX + dx);
   await expect(page.locator('.swipe-clone')).toHaveCount(1);
   await expect.poll(() => page.locator('.swipe-clone').evaluate((el) => el.style.transform)).toContain(`translate3d(${dx}px, 0px, 0px)`);
-  const during = await page.evaluate(() => ({
-    clone: document.querySelector('.swipe-clone').style.transform,
-    body: document.getElementById('list-body').style.transform,
-  }));
+  const during = await page.evaluate(() => {
+    const clone = document.querySelector('.swipe-clone');
+    const body = document.getElementById('list-body');
+    const match = body.style.transform.match(/translate3d\((-?[\d.]+)px/);
+    return {
+      clone: clone.style.transform,
+      body: body.style.transform,
+      bodyX: match ? parseFloat(match[1]) : 0,
+      cloneOpacity: parseFloat(clone.style.opacity),
+      bodyOpacity: parseFloat(body.style.opacity),
+    };
+  });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
   expect(during.body).toContain('translate3d');
+  expect(-during.bodyX).toBeGreaterThan(box.width - dx + 14);
+  expect(during.cloneOpacity).toBeGreaterThan(0.7);
+  expect(during.cloneOpacity).toBeLessThan(1);
+  expect(during.bodyOpacity).toBeGreaterThan(0.7);
+  expect(during.bodyOpacity).toBeLessThan(1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await page.waitForTimeout(500);
