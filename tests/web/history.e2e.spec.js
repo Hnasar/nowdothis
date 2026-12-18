@@ -177,6 +177,55 @@ test('past view reuse resets tasks and delete has temporary undo', async ({ page
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.length)).toBe(1);
 });
 
+test('swiping left/right navigates history with finger-following preview', async ({ page }) => {
+  await page.locator('#input').fill('swipe task - 1');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.locator('#finished-edit').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 7,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: x,
+      clientY: y,
+    }));
+  }, { type, x, y });
+
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + dx);
+  await expect(page.locator('.swipe-clone')).toHaveCount(1);
+  const during = await page.evaluate(() => ({
+    clone: document.querySelector('.swipe-clone').style.transform,
+    body: document.getElementById('list-body').style.transform,
+  }));
+  expect(during.clone).toContain(`translateX(${dx}px)`);
+  expect(during.body).toContain('translateX');
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await fire('pointerup', startX + dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - dx);
+  await fire('pointerup', startX - dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
+});
+
 test('history survives reload, and malformed history falls back safely', async ({ page }) => {
   await page.locator('#input').fill('persist - 1');
   await page.locator('#ready').click();

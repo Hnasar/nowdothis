@@ -178,6 +178,27 @@
     color: var(--fg);
   }
   .history-nav button:disabled:hover { background: transparent; color: var(--muted); }
+  #list { position: relative; touch-action: pan-y; }
+  .list-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+  .list-body.swipe-animating { transition: transform 280ms cubic-bezier(.22,.8,.28,1); }
+  .swipe-clone {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--bg);
+    pointer-events: none;
+    transition: transform 280ms cubic-bezier(.22,.8,.28,1);
+    will-change: transform;
+  }
+  .list-body.swiping { will-change: transform; }
   .history-action svg { display: block; pointer-events: none; }
   #history-undo {
     display: inline-flex;
@@ -1344,7 +1365,8 @@
         <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
       </div>
     </div>
-    <div class="editor" id="editor">
+    <div class="list-body" id="list-body">
+      <div class="editor" id="editor">
       <div class="editor-shadows" aria-hidden="true"><div class="editor-shadows-inner" id="shadows-inner"></div></div>
       <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="false"
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
@@ -1375,6 +1397,7 @@
           </details>
         </div>
       </div>
+    </div>
     </div>
   </section>
 
@@ -1490,7 +1513,7 @@
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
-    listLabel: $('list-label'), historyPrev: $('history-prev'), historyNext: $('history-next'),
+    listBody: $('list-body'), listLabel: $('list-label'), historyPrev: $('history-prev'), historyNext: $('history-next'),
     historyUndo: $('history-undo'), historyReuse: $('history-reuse'), historyDelete: $('history-delete'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
@@ -4483,6 +4506,228 @@
     renderFocus();
     save();
   });
+
+  let swipeCandidate = null;
+  let swipeState = null;
+  const SWIPE_EASE = 'cubic-bezier(.22,.8,.28,1)';
+
+  function snapshotHeader() {
+    return {
+      label: els.listLabel.textContent,
+      prev: els.historyPrev.disabled,
+      next: els.historyNext.disabled,
+    };
+  }
+  function restoreHeader(header) {
+    els.listLabel.textContent = header.label;
+    els.historyPrev.disabled = header.prev;
+    els.historyNext.disabled = header.next;
+  }
+  function startSwipeCandidate(e) {
+    if (swipeState || swipeCandidate) return;
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    if (!els.list.classList.contains('active')) return;
+    if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target && target.closest('button, summary, details, a, input, select, label')) return;
+    const now = performance.now();
+    swipeCandidate = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      prevX: e.clientX,
+      lastT: now,
+      prevT: now,
+      vx: 0,
+    };
+  }
+  function beginSwipe(e) {
+    const candidate = swipeCandidate;
+    swipeCandidate = null;
+    const dx = e.clientX - candidate.startX;
+    const dir = dx > 0 ? 1 : -1;
+    const runs = loadHistoryStore().runs;
+    const sourcePos = historyPos;
+    const targetPos = sourcePos + dir;
+    const validTarget = targetPos >= 0 && targetPos <= runs.length;
+    const body = els.listBody;
+    const rect = body.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    if (!validTarget) {
+      swipeState = {
+        id: candidate.id,
+        edge: true,
+        startX: candidate.startX,
+        dir,
+        width,
+        dx: 0,
+        lastX: e.clientX,
+        lastT: performance.now(),
+        prevX: candidate.prevX,
+        prevT: candidate.prevT,
+        vx: candidate.vx,
+      };
+      body.style.transition = 'none';
+      body.style.transform = 'translateX(0px)';
+      body.classList.add('swiping');
+      return;
+    }
+    const sourceScroll = els.editor.scrollTop;
+    const sourceHeader = snapshotHeader();
+    const clone = body.cloneNode(true);
+    clone.classList.add('swipe-clone');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.removeAttribute('id');
+    clone.style.top = `${body.offsetTop}px`;
+    clone.style.left = `${body.offsetLeft}px`;
+    clone.style.width = `${width}px`;
+    clone.style.transform = `translateX(${dx}px)`;
+    clone.style.transition = 'none';
+    const cloneEditor = clone.querySelector('.editor');
+    if (cloneEditor) cloneEditor.scrollTop = sourceScroll;
+    els.list.appendChild(clone);
+    setHistoryPos(targetPos);
+    const targetHeader = snapshotHeader();
+    restoreHeader(sourceHeader);
+    const width2 = Math.max(1, body.getBoundingClientRect().width);
+    body.style.transition = 'none';
+    body.classList.add('swiping');
+    body.style.transform = `translateX(${(dir > 0 ? -width2 : width2) + dx}px)`;
+    swipeState = {
+      id: candidate.id,
+      edge: false,
+      startX: candidate.startX,
+      dir,
+      width: width2,
+      dx: Math.max(0, Math.min(width2, dir > 0 ? dx : -dx)) * dir,
+      sourcePos,
+      targetPos,
+      sourceScroll,
+      sourceHeader,
+      targetHeader,
+      clone,
+      lastX: e.clientX,
+      prevX: candidate.prevX,
+      lastT: performance.now(),
+      prevT: candidate.prevT,
+      vx: candidate.vx,
+    };
+  }
+  function applySwipe(e) {
+    const s = swipeState;
+    if (!s || s.edge) {
+      const raw = s.dir > 0 ? Math.max(0, e.clientX - s.startX) : Math.min(0, e.clientX - s.startX);
+      s.dx = raw * 0.22;
+      els.listBody.style.transform = `translateX(${s.dx}px)`;
+      return;
+    }
+    const raw = s.dir > 0 ? e.clientX - s.startX : e.clientX - s.startX;
+    const dx = s.dir > 0
+      ? Math.max(0, Math.min(s.width, raw))
+      : Math.min(0, Math.max(-s.width, raw));
+    s.dx = dx;
+    s.clone.style.transform = `translateX(${dx}px)`;
+    const targetOffset = (s.dir > 0 ? -s.width : s.width) + dx;
+    els.listBody.style.transform = `translateX(${targetOffset}px)`;
+  }
+  function finishSwipe(e, cancelled = false) {
+    const s = swipeState;
+    if (!s) return;
+    swipeState = null;
+    const now = performance.now();
+    const dt = now - s.lastT;
+    const velocity = !cancelled && dt < 140 ? s.vx : 0;
+    const body = els.listBody;
+    if (s.edge) {
+      body.style.transition = `transform 240ms ${SWIPE_EASE}`;
+      body.style.transform = 'translateX(0px)';
+      setTimeout(() => {
+        body.style.transition = '';
+        body.style.transform = '';
+        body.classList.remove('swiping');
+      }, 260);
+      return;
+    }
+    const dx = s.dx;
+    const moved = s.dir > 0 ? dx : -dx;
+    const commit = !cancelled && (moved > s.width * 0.25 || (Math.sign(velocity) === s.dir && Math.abs(velocity) > 0.35));
+    const remaining = commit ? s.width - Math.abs(dx) : Math.abs(dx);
+    const speed = Math.max(0.3, Math.abs(velocity));
+    const duration = Math.round(Math.min(360, Math.max(160, (remaining / speed) * 0.8)));
+    s.clone.style.transition = `transform ${duration}ms ${SWIPE_EASE}`;
+    body.style.transition = `transform ${duration}ms ${SWIPE_EASE}`;
+    if (commit) {
+      const outX = s.dir > 0 ? s.width : -s.width;
+      s.clone.style.transform = `translateX(${outX}px)`;
+      body.style.transform = 'translateX(0px)';
+    } else {
+      s.clone.style.transform = 'translateX(0px)';
+      body.style.transform = `translateX(${s.dir > 0 ? -s.width : s.width}px)`;
+    }
+    setTimeout(() => {
+      if (commit) {
+        body.style.transition = '';
+        body.style.transform = '';
+        body.classList.remove('swiping');
+        s.clone.remove();
+        restoreHeader(s.targetHeader);
+        updateHistoryNav();
+        els.listLabel.textContent = s.targetHeader.label;
+      } else {
+        body.style.transition = '';
+        body.style.transform = '';
+        body.classList.remove('swiping');
+        setHistoryPos(s.sourcePos);
+        els.editor.scrollTop = s.sourceScroll;
+        s.clone.remove();
+      }
+    }, duration + 20);
+  }
+  els.list.addEventListener('pointerdown', (e) => {
+    if (swipeCandidate) {
+      startSwipeCandidate(e);
+      return;
+    }
+    startSwipeCandidate(e);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (swipeCandidate && e.pointerId === swipeCandidate.id) {
+      const dx = e.clientX - swipeCandidate.startX;
+      const dy = e.clientY - swipeCandidate.startY;
+      if (!swipeState) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          swipeCandidate = null;
+          return;
+        }
+        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+        beginSwipe(e);
+      }
+    }
+    if (swipeState && e.pointerId === swipeState.id) {
+      if (!swipeState.edge) {
+        const t = performance.now();
+        const dt = t - swipeState.lastT;
+        const dxp = e.clientX - swipeState.lastX;
+        if (dt > 0) swipeState.vx = (dxp / dt) * 0.7 + swipeState.vx * 0.3;
+        swipeState.lastX = e.clientX;
+        swipeState.lastT = t;
+      }
+      applySwipe(e);
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+  function endSwipePointer(e) {
+    if (swipeCandidate && e.pointerId === swipeCandidate.id) {
+      swipeCandidate = null;
+      return;
+    }
+    if (swipeState && e.pointerId === swipeState.id) {
+      finishSwipe(e, e.type === 'pointercancel');
+    }
+  }
+  window.addEventListener('pointerup', endSwipePointer);
+  window.addEventListener('pointercancel', endSwipePointer);
 
   els.clearHistory.addEventListener('click', () => {
     if (!confirm('Clear all history?')) return;
