@@ -48,11 +48,26 @@ test('main and side action button heights match across all screens', async ({ pa
     await page.locator('#input').fill('task - 1');
     const mainHeight = await page.locator('#ready').evaluate((el) => el.getBoundingClientRect().height);
 
+    const buttonStyle = (selector) => page.locator(selector).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        height: el.getBoundingClientRect().height,
+        fontSize: s.fontSize,
+        fontWeight: s.fontWeight,
+        paddingTop: s.paddingTop,
+        paddingBottom: s.paddingBottom,
+        lineHeight: s.lineHeight,
+        borderWidth: s.borderWidth,
+      };
+    });
+    const startStyle = await buttonStyle('#ready');
+
     await page.locator('#ready').click();
     await expect(page.locator('#focus')).toHaveClass(/active/);
     const doneHeight = await page.locator('#done').evaluate((el) => el.getBoundingClientRect().height);
     const sideHeight = await page.locator('#edit-focus').evaluate((el) => el.getBoundingClientRect().height);
     expect(doneHeight).toBe(mainHeight);
+    expect(await buttonStyle('#done')).toEqual(startStyle);
 
     await page.locator('#done').click();
     await expect(page.locator('#finished')).toHaveClass(/active/);

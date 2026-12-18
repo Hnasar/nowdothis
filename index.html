@@ -28,13 +28,16 @@
     --border-subtle: var(--line);
     --border-default: var(--muted);
     --border-strong: var(--fg);
-    --action-side-height: 2.35rem;
-    --action-side-padding-x: 1.2rem;
-    --action-side-font: 0.9rem;
     --action-main-height: 2.9rem;
     --action-main-padding-x: 2.4rem;
     --action-main-font: clamp(1rem, 2vw, 1.25rem);
-    --edit-gap: 1rem;
+    --action-side-height: calc(var(--action-main-height) * 0.81);
+    --action-side-padding-x: calc(var(--action-main-height) * 0.4);
+    --action-side-font: calc(var(--action-main-height) * 0.31);
+    --icon-button-size: calc(var(--action-main-height) * 0.69);
+    --corner-button-size: calc(var(--action-main-height) * 0.83);
+    --edit-gap: calc(var(--action-main-height) * 0.345);
+    --list-chrome: calc(var(--action-main-height) * 3 + var(--edit-gap) * 2 + 6rem);
     --relax-accent: #f7c948;
     color-scheme: dark;
   }
@@ -139,6 +142,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
+    min-height: var(--action-main-height);
     margin: 0 0 var(--edit-gap);
   }
   .list-head .label {
@@ -159,8 +163,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
+    width: var(--icon-button-size);
+    height: var(--icon-button-size);
     padding: 0;
     border: 1px solid var(--border-default);
     border-radius: 999px;
@@ -210,8 +214,8 @@
     --ta-font: clamp(1.15rem, 2.4vw, 1.6rem);
     position: relative;
     width: 100%;
-    height: min(18rem, 46vh);
-    height: min(18rem, 46dvh);
+    height: clamp(8rem, calc(100vh - var(--list-chrome)), 18rem);
+    height: clamp(8rem, calc(100dvh - var(--list-chrome)), 18rem);
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -310,6 +314,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
+    min-height: var(--action-main-height);
     margin: var(--edit-gap) 0 0;
   }
   .summary {
@@ -350,6 +355,9 @@
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
     line-height: 1;
     white-space: nowrap;
   }
@@ -357,6 +365,7 @@
     height: var(--action-main-height);
     padding: 0 var(--action-main-padding-x);
     font-size: var(--action-main-font);
+    font-weight: 600;
   }
   .action-side {
     height: var(--action-side-height);
@@ -930,8 +939,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.4rem;
-    height: 2.4rem;
+    width: var(--corner-button-size);
+    height: var(--corner-button-size);
     padding: 0;
     border: 1px solid var(--border-default);
     border-radius: 999px;
@@ -1044,8 +1053,8 @@
   .tool { position: relative; color: var(--muted); font-size: 0.85rem; }
   .tool summary {
     list-style: none;
-    width: 2rem;
-    height: 2rem;
+    width: var(--icon-button-size);
+    height: var(--icon-button-size);
     display: grid;
     place-items: center;
     border: 1px solid var(--border-default);
@@ -1168,10 +1177,6 @@
 
   @media (max-width: 600px) {
     :root {
-      --action-side-height: 2.15rem;
-      --action-side-padding-x: 0.85rem;
-      --action-side-font: 0.82rem;
-      --action-main-height: 2.65rem;
       --action-main-padding-x: 1.8rem;
       --action-main-font: 0.95rem;
     }
@@ -1183,7 +1188,6 @@
     .timer-track { order: 5; flex: 1 1 100%; }
     .corner { font-size: 0.75rem; gap: 0; }
     .corner-actions button { padding: 0.45rem 0.4rem; }
-    #corner-toggle { width: 2.25rem; height: 2.25rem; padding: 0; }
     .popover-row input { font-size: 16px; }
     .editor { --ta-pad: 1rem; --ta-pad-right: 8.5rem; --ta-font: 1.1rem; }
     .shadow-time { font-size: 0.64rem; }
