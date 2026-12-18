@@ -155,8 +155,7 @@
     min-height: var(--action-main-height);
     margin: 0 0 var(--edit-gap);
   }
-  .swipe-label-clone,
-  .swipe-nav-clone {
+  .swipe-label-clone {
     position: absolute;
     margin: 0;
     pointer-events: none;
@@ -1342,7 +1341,7 @@
   <section id="list" aria-label="Task list">
     <div class="list-head">
       <p class="label eyebrow" id="list-label" aria-live="polite">Now do this</p>
-      <div class="history-nav" aria-label="List history">
+      <div class="history-nav" id="history-nav" aria-label="List history" hidden>
         <button id="history-prev" type="button" aria-label="Previous list" title="Previous list" disabled>←</button>
         <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
       </div>
@@ -1495,7 +1494,7 @@
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
-    listBody: $('list-body'), listLabel: $('list-label'), historyPrev: $('history-prev'), historyNext: $('history-next'),
+    listBody: $('list-body'), listLabel: $('list-label'), historyNav: $('history-nav'), historyPrev: $('history-prev'), historyNext: $('history-next'),
     historyUndo: $('history-undo'), historyReuse: $('history-reuse'), historyDelete: $('history-delete'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
@@ -3378,9 +3377,11 @@
   function updateHistoryNav() {
     const runs = loadHistoryStore().runs;
     if (historyPos > runs.length) historyPos = runs.length;
-    els.historyPrev.disabled = historyPos >= runs.length;
-    els.historyNext.disabled = historyPos <= 0;
-    els.clearHistory.hidden = runs.length === 0;
+    const hasHistory = runs.length > 0;
+    els.historyNav.hidden = !hasHistory;
+    els.historyPrev.disabled = !hasHistory || historyPos >= runs.length;
+    els.historyNext.disabled = !hasHistory || historyPos <= 0;
+    els.clearHistory.hidden = !hasHistory;
   }
 
   function formatHistoryWhen(ms) {
@@ -4610,8 +4611,7 @@
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
-    const nav = els.historyPrev.closest('.history-nav');
-    const navRect = nav.getBoundingClientRect();
+    const nav = els.historyNav;
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
@@ -4637,19 +4637,6 @@
     labelClone.style.height = `${sourceLabelRect.height}px`;
     labelClone.style.opacity = '0';
     head.appendChild(labelClone);
-    const navClone = nav.cloneNode(true);
-    navClone.classList.add('swipe-nav-clone');
-    navClone.setAttribute('aria-hidden', 'true');
-    navClone.querySelectorAll('button').forEach((btn, index) => {
-      btn.removeAttribute('id');
-      btn.disabled = index === 0 ? targetHeader.prev : targetHeader.next;
-    });
-    navClone.style.left = `${navRect.left - headRect.left}px`;
-    navClone.style.top = `${navRect.top - headRect.top}px`;
-    navClone.style.width = `${navRect.width}px`;
-    navClone.style.height = `${navRect.height}px`;
-    navClone.style.opacity = '0';
-    head.appendChild(navClone);
     const width2 = Math.max(1, body.getBoundingClientRect().width);
     const gap2 = Math.max(16, Math.min(28, width2 * 0.06));
     body.style.transition = 'none';
@@ -4672,7 +4659,6 @@
       clone,
       labelClone,
       nav,
-      navClone,
       lastX: e.clientX,
       prevX: candidate.prevX,
       lastT: performance.now(),
@@ -4706,8 +4692,8 @@
     if (s.labelClone) {
       els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
       s.labelClone.style.opacity = `${progress.toFixed(3)}`;
-      s.nav.style.opacity = `${(1 - progress).toFixed(3)}`;
-      s.navClone.style.opacity = `${progress.toFixed(3)}`;
+      const navOpacity = 1 - 0.35 * Math.sin(Math.PI * progress);
+      s.nav.style.opacity = navOpacity.toFixed(3);
     }
   }
   function finishSwipe(e, cancelled = false) {
@@ -4748,7 +4734,7 @@
       els.listLabel.style.transition = labelTransition;
       s.labelClone.style.transition = labelTransition;
       s.nav.style.transition = labelTransition;
-      s.navClone.style.transition = labelTransition;
+      s.nav.style.opacity = '1';
     }
     if (commit) {
       const outX = s.dir > 0 ? track : -track;
@@ -4759,8 +4745,6 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '0';
         s.labelClone.style.opacity = '1';
-        s.nav.style.opacity = '0';
-        s.navClone.style.opacity = '1';
       }
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
@@ -4770,8 +4754,6 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '1';
         s.labelClone.style.opacity = '0';
-        s.nav.style.opacity = '1';
-        s.navClone.style.opacity = '0';
       }
     }
     setTimeout(() => {
@@ -4782,7 +4764,6 @@
         body.classList.remove('swiping');
         s.clone.remove();
         s.labelClone.remove();
-        s.navClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
         s.nav.style.transition = '';
@@ -4799,7 +4780,6 @@
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
         s.labelClone.remove();
-        s.navClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
         s.nav.style.transition = '';

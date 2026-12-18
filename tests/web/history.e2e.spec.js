@@ -74,8 +74,7 @@ test('undo from the finished screen removes the archived run', async ({ page }) 
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs.length);
   expect(after).toBe(0);
   await page.locator('#edit-focus').click();
-  await expect(page.locator('#history-prev')).toBeDisabled();
-  await expect(page.locator('#history-next')).toBeDisabled();
+  await expect(page.locator('#history-nav')).toBeHidden();
 });
 
 test('replacing a partially completed list archives a partial run', async ({ page }) => {
@@ -134,15 +133,14 @@ test('settings clear history empties history without touching the live list', as
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings-modal')).toBeHidden();
-  await expect(page.locator('#history-prev')).toBeDisabled();
-  await expect(page.locator('#history-next')).toBeDisabled();
+  await expect(page.locator('#history-nav')).toBeHidden();
   await expect(page.locator('#input')).toHaveValue(/\[x\] kept - 1/);
   await expect(page.locator('#ready')).toBeVisible();
   await page.locator('#ready').click();
   await expect(page.locator('#finished')).toHaveClass(/active/);
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.locator('#finished-edit').click();
-  await expect(page.locator('#history-prev')).toBeDisabled();
+  await expect(page.locator('#history-nav')).toBeHidden();
 });
 
 test('past view reuse resets tasks and delete has temporary undo', async ({ page }) => {
@@ -219,9 +217,7 @@ test('swiping left/right navigates history with finger-following preview', async
       labelClone: document.querySelectorAll('.swipe-label-clone').length,
       labelCloneOpacity: parseFloat(document.querySelector('.swipe-label-clone').style.opacity),
       labelOpacity: parseFloat(document.getElementById('list-label').style.opacity),
-      navClone: document.querySelectorAll('.swipe-nav-clone').length,
-      navCloneOpacity: parseFloat(document.querySelector('.swipe-nav-clone').style.opacity),
-      navOpacity: parseFloat(document.getElementById('history-prev').closest('.history-nav').style.opacity),
+      navOpacity: parseFloat(document.getElementById('history-nav').style.opacity),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -236,19 +232,16 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.labelCloneOpacity).toBeLessThan(1);
   expect(during.labelOpacity).toBeGreaterThan(0);
   expect(during.labelOpacity).toBeLessThan(1);
-  expect(during.navClone).toBe(1);
-  expect(during.navCloneOpacity).toBeGreaterThan(0);
-  expect(during.navCloneOpacity).toBeLessThan(1);
-  expect(during.navOpacity).toBeGreaterThan(0);
+  expect(during.navOpacity).toBeGreaterThan(0.5);
   expect(during.navOpacity).toBeLessThan(1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await page.waitForTimeout(500);
   await expect(page.locator('.swipe-clone')).toHaveCount(0);
   await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
-  await expect(page.locator('.swipe-nav-clone')).toHaveCount(0);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
+  await expect(page.locator('#history-nav')).not.toHaveAttribute('style', /opacity/);
   await expect(page.locator('#history-prev')).toBeDisabled();
   await expect(page.locator('#history-next')).toBeEnabled();
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
@@ -279,6 +272,5 @@ test('history survives reload, and malformed history falls back safely', async (
   });
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  await expect(page.locator('#history-prev')).toBeDisabled();
-  await expect(page.locator('#history-next')).toBeDisabled();
+  await expect(page.locator('#history-nav')).toBeHidden();
 });

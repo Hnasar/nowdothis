@@ -6,6 +6,19 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('text above and below the editor are equally spaced and share typography', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({
+      version: 1,
+      runs: [{
+        id: 'seed', startedAt: now - 1000, endedAt: now, completed: true, draft: 'old', totalTasks: 1,
+        completedTasks: 1, expectedMinutes: 1, actualSeconds: 60,
+        tasks: [{ text: 'old', minutes: 1, done: true, actualSeconds: 60, completedAt: now, resets: 0 }],
+      }],
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
     await page.locator('#input').fill('one task - 10\ntwo task - 20');
