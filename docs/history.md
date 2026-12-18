@@ -37,12 +37,15 @@ Now do this
 - Dot visualizer: one page per list run plus the live list; active page is an elongated pill, inactive pages are small dim dots.
 - Hidden when there is only the live page (no history); up to 7 dots are shown in a sliding window centered around the active page for deep history.
 - The active pill follows swipe progress continuously between pages and animates to its settled page on commit/cancel.
-- Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`); it is visual-only and does not intercept gestures.
+- Press and hold on the dot visualizer, then drag horizontally to scrub continuously across many runs at once; release snaps to the nearest page with CSS transitions.
+- Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`).
+- The summary/action row under the editor stays fixed while editor cards, labels, and dots animate; meta content swaps with a short CSS animation when a page commits.
+- When the live list has entered text, a small subtle `+` appears at the right under the editor as an affordance for the swipe-left new-list gesture; it hides during gestures, in history views, and when the live editor is empty.
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
   - Neighbor view follows the finger, snaps to the next view past ~25% width or on a fling, and otherwise springs back; edge swipes rubber-band and snap back.
   - At the live list, swiping left pulls against increasing friction to reveal a new-list button; crossing the threshold primes it, backing off unprimes it, and releasing while primed animates to a fresh empty list while archiving the previous list (empty live list is a no-op).
-  - Vertical scrolling/text editing gestures are not hijacked (horizontal intent only, interactive controls excluded).
+  - Vertical scrolling/text editing gestures are not hijacked (horizontal intent only, interactive controls excluded; the dot scrub handle uses its own `touch-action: none` hit area).
 - Optional keyboard shortcut on the list screen: `Alt+←` / `Alt+→` when not typing in a text field.
 - Remove the tray **history** action and the standalone history modal from the earlier draft. History lives in the editor itself.
 

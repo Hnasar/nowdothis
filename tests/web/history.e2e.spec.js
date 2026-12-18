@@ -221,6 +221,8 @@ test('swiping left/right navigates history with finger-following preview', async
   const y = box.y + 40;
   const startX = box.x + box.width / 2;
   const dx = Math.round(box.width * 0.55);
+  const metaBefore = await page.locator('#editor-meta').boundingBox();
+  const summaryBefore = await page.locator('#count').textContent();
   const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
     const target = type === 'pointerdown' ? document.getElementById('input') : window;
     target.dispatchEvent(new PointerEvent(type, {
@@ -252,6 +254,9 @@ test('swiping left/right navigates history with finger-following preview', async
       labelOpacity: parseFloat(document.getElementById('list-label').style.opacity),
       dotActive: parseFloat(dots.style.getPropertyValue('--dot-active')),
       dotsAnimating: dots.classList.contains('animating'),
+      metaLeft: document.getElementById('editor-meta').getBoundingClientRect().left,
+      readyLeft: document.getElementById('ready').getBoundingClientRect().left,
+      summary: document.getElementById('count').textContent,
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -269,6 +274,9 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.dotActive).toBeGreaterThan(0);
   expect(during.dotActive).toBeLessThan(1);
   expect(during.dotsAnimating).toBe(false);
+  expect(during.metaLeft).toBe(metaBefore.x);
+  expect(during.readyLeft).toBeGreaterThan(metaBefore.x);
+  expect(during.summary).toBe(summaryBefore);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await expect(page.locator('#history-dots')).toHaveClass(/animating/);
@@ -280,6 +288,7 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#history-dots')).not.toHaveClass(/animating/);
   expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 2' });
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaBefore.x);
 
   await fire('pointerdown', startX);
   await fire('pointermove', startX - dx);
@@ -347,10 +356,12 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
 test('swiping left pulls to reveal a primed new-list button and archives on release', async ({ page }) => {
   await page.locator('#input').fill('pending task - 5');
   await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#new-list-hint')).toHaveClass(/visible/);
   const box = await page.locator('#list-body').boundingBox();
   const y = box.y + 40;
   const startX = box.x + box.width / 2;
   const dx = Math.round(box.width * 0.55);
+  const metaLeft = (await page.locator('#editor-meta').boundingBox()).x;
   const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
     const target = type === 'pointerdown' ? document.getElementById('input') : window;
     target.dispatchEvent(new PointerEvent(type, {
@@ -387,6 +398,9 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   expect(state.clones).toBe(0);
   expect(state.history).toBeNull();
   expect(state.input).toBe('pending task - 5');
+  await expect(page.locator('#list')).toHaveClass(/gesture-active/);
+  await expect.poll(() => page.locator('#new-list-hint').evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 
   // Past the threshold: more friction, and the button becomes primed.
   await fire('pointermove', startX - 190);
@@ -417,6 +431,8 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await expect(page.locator('#input')).toHaveValue('pending task - 5');
+  await expect(page.locator('#list')).not.toHaveClass(/gesture-active/);
+  await expect(page.locator('#new-list-hint')).toHaveClass(/visible/);
 
   // Releasing while primed fires the button animation and opens a new archived live list.
   await fire('pointerdown', startX);
@@ -441,6 +457,8 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#history-dots')).toBeVisible();
   expect(await dotsState(page)).toMatchObject({ count: 2, active: 1, label: 'Current list, 2 of 2' });
+  await expect(page.locator('#new-list-hint')).not.toHaveClass(/visible/);
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
   const history = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')));
   expect(history.runs).toHaveLength(1);
   expect(history.runs[0].draft).toBe('pending task - 5');
@@ -544,6 +562,109 @@ test('dot visualizer windows many runs and animates with swipe progress', async 
 
   await swipe(page, -1);
   expect(await dotsState(page)).toMatchObject({ active: 7, track: -4, label: 'Past list, 8 of 11' });
+});
+
+test('little + hints at the new-list gesture only when the live list has text', async ({ page }) => {
+  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#new-list-hint')).not.toHaveClass(/visible/);
+  await expect(page.locator('#new-list-hint')).toHaveCSS('visibility', 'hidden');
+  await page.locator('#input').fill('write something - 5');
+  await expect(page.locator('#new-list-hint')).toHaveClass(/visible/);
+  await expect(page.locator('#new-list-hint')).toHaveCSS('visibility', 'visible');
+  await expect.poll(() => page.locator('#new-list-hint').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
+  const placement = await page.evaluate(() => {
+    const hint = document.getElementById('new-list-hint').getBoundingClientRect();
+    const editor = document.getElementById('editor').getBoundingClientRect();
+    const summary = document.querySelector('.summary').getBoundingClientRect();
+    return {
+      hintRight: hint.right,
+      editorRight: editor.right,
+      centerY: hint.top + hint.height / 2,
+      editorBottom: editor.bottom,
+      summaryTop: summary.top,
+    };
+  });
+  expect(Math.abs(placement.hintRight - placement.editorRight)).toBeLessThan(1);
+  expect(placement.centerY).toBeGreaterThan(placement.editorBottom);
+  expect(placement.centerY).toBeLessThan(placement.summaryTop);
+
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 17, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - 60);
+  await expect.poll(() => page.locator('#new-list-hint').evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+  await fire('pointerup', startX - 60);
+  await expect(page.locator('#list')).not.toHaveClass(/gesture-active/);
+  await expect(page.locator('#new-list-hint')).toHaveClass(/visible/);
+  await page.locator('#input').fill('');
+  await expect(page.locator('#new-list-hint')).not.toHaveClass(/visible/);
+});
+
+test('tap hold drag on the dot visualizer scrubs across many runs at once', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = Array.from({ length: 10 }, (_, i) => ({
+      id: `scrub-${i}`,
+      startedAt: now - 10000 + i,
+      endedAt: now - 9000 + i,
+      completed: true,
+      draft: `old task ${i + 1}`,
+      totalTasks: 1,
+      completedTasks: 1,
+      expectedMinutes: 1,
+      actualSeconds: 60,
+      tasks: [{ text: `old task ${i + 1}`, minutes: 1, done: true, actualSeconds: 60, completedAt: now - 9000 + i, resets: 0 }],
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const metaLeft = (await page.locator('#editor-meta').boundingBox()).x;
+  const box = await page.locator('.history-dots-window').boundingBox();
+  const y = box.y + box.height / 2;
+  const startX = box.x + box.width / 2;
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.querySelector('.history-dots-window') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 31, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+
+  await fire('pointerdown', startX);
+  await expect(page.locator('#history-dots')).toHaveClass(/scrubbing/);
+  await expect(page.locator('#list')).toHaveClass(/gesture-active|scrubbing/);
+  await fire('pointermove', startX + 180);
+  await expect.poll(async () => (await dotsState(page)).active).toBe(5);
+  await expect(page.locator('#input')).toHaveValue('old task 6');
+  expect(await dotsState(page)).toMatchObject({ active: 5, label: 'Past list, 6 of 11' });
+  await expect(page.locator('#list-body')).toHaveClass(/scrub-backward/);
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-swap/);
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
+
+  await fire('pointermove', startX + 90);
+  await expect.poll(async () => (await dotsState(page)).active).toBe(7.5);
+  await expect(page.locator('#input')).toHaveValue('old task 9');
+  expect(await dotsState(page)).toMatchObject({ label: 'Past list, 9 of 11' });
+  await expect(page.locator('#list-body')).toHaveClass(/scrub-forward/);
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
+
+  await fire('pointerup', startX + 90);
+  await expect(page.locator('#history-dots')).toHaveClass(/animating/);
+  await expect.poll(async () => (await dotsState(page)).active).toBe(8);
+  await expect(page.locator('#history-dots')).not.toHaveClass(/scrubbing/);
+  await expect(page.locator('#list')).not.toHaveClass(/scrubbing|gesture-active/);
+  await expect(page.locator('#input')).toHaveValue('old task 9');
+  await expect.poll(() => page.locator('#history-dots').evaluate((el) => el.classList.contains('animating')), { timeout: 800 }).toBe(false);
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 });
 
 test('history survives reload, and malformed history falls back safely', async ({ page }) => {

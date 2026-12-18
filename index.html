@@ -158,6 +158,7 @@
     width: 100%;
   }
   .list-head {
+    --under-editor-top: calc(100% + var(--editor-height) + var(--edit-gap) * 1.5);
     position: relative;
     display: flex;
     align-items: center;
@@ -207,11 +208,12 @@
     --dot-size: 0.3125rem;
     --dot-pill: 1rem;
     position: absolute;
-    top: calc(100% + var(--editor-height) + var(--edit-gap) * 1.5);
+    top: var(--under-editor-top);
     left: 0;
     right: 0;
     z-index: 7;
     display: flex;
+    align-items: center;
     justify-content: center;
     height: var(--dot-size);
     transform: translateY(-50%);
@@ -220,10 +222,47 @@
   .history-dots-window {
     position: relative;
     width: calc(2 * var(--dot-pad) + (var(--dot-visible, 1) - 1) * var(--dot-step));
-    height: 100%;
+    height: 1.5rem;
     overflow: hidden;
-    transition: width 220ms var(--swipe-ease);
+    pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
+    transition: width 220ms var(--swipe-ease), transform 200ms var(--swipe-ease), opacity 160ms ease;
+    will-change: transform;
   }
+  .history-dots.scrubbing .history-dots-window {
+    cursor: grabbing;
+    transform: scale(1.14);
+  }
+  .new-list-hint {
+    position: absolute;
+    top: var(--under-editor-top);
+    right: 0;
+    z-index: 7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    color: var(--muted);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(0.35rem, -50%, 0) scale(0.82);
+    transition: opacity 180ms ease, transform 220ms var(--swipe-ease), visibility 0s linear 220ms;
+    will-change: transform, opacity;
+  }
+  .new-list-hint.visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(0, -50%, 0) scale(1);
+    transition: opacity 160ms ease, transform 220ms var(--swipe-ease), visibility 0s;
+  }
+  #list.gesture-active .new-list-hint {
+    opacity: 0;
+    transform: translate3d(0.6rem, -50%, 0) scale(0.72);
+  }
+  .new-list-hint svg { display: block; pointer-events: none; }
   .history-dots-track {
     position: absolute;
     top: 0;
@@ -269,7 +308,7 @@
   #list.active { flex: 1; justify-content: center; }
   .new-list-pull {
     position: absolute;
-    top: calc(50% + (var(--action-main-height) + var(--edit-gap)) / 2);
+    top: 50%;
     right: 0.25rem;
     z-index: 0;
     display: flex;
@@ -337,6 +376,16 @@
   }
   .list-body.swiping { background: var(--bg); }
   .list-body.swipe-animating { transition: transform 280ms cubic-bezier(.22,.8,.28,1); }
+  .list-body.scrub-forward { animation: scrub-forward 170ms cubic-bezier(.22,.8,.28,1); }
+  .list-body.scrub-backward { animation: scrub-backward 170ms cubic-bezier(.22,.8,.28,1); }
+  @keyframes scrub-forward {
+    from { opacity: 0.45; transform: translate3d(1rem, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes scrub-backward {
+    from { opacity: 0.45; transform: translate3d(-1rem, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
   .swipe-clone {
     position: absolute;
     z-index: 5;
@@ -478,6 +527,11 @@
     width: 100%;
     min-height: var(--action-main-height);
     margin: var(--edit-gap) 0 0;
+  }
+  .editor-meta.meta-swap { animation: meta-swap 200ms cubic-bezier(.22,.8,.28,1); }
+  @keyframes meta-swap {
+    from { opacity: 0.45; transform: translate3d(0, 0.25rem, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
   .summary {
     flex: 1;
@@ -1060,7 +1114,8 @@
     #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
     .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing, #wait-alarm.ringing .switch, #wait-alarm.ringing .bell svg,
-    .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button { animation: none !important; }
+    .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
+    .list-body.scrub-forward, .list-body.scrub-backward, .editor-meta.meta-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1492,6 +1547,9 @@
           </div>
         </div>
       </div>
+      <span class="new-list-hint" id="new-list-hint" role="img" aria-label="Swipe left to start a new list">
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </span>
     </div>
     <div class="list-body" id="list-body">
       <div class="editor" id="editor">
@@ -1499,7 +1557,8 @@
       <textarea id="input" autocomplete="off" autocapitalize="sentences" spellcheck="false"
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     </div>
-    <div class="editor-meta">
+    </div>
+    <div class="editor-meta" id="editor-meta">
       <p class="summary eyebrow" id="count"></p>
       <div class="meta-right">
         <button id="clear" class="action-side" type="button" hidden>clear</button>
@@ -1525,7 +1584,6 @@
           </details>
         </div>
       </div>
-    </div>
     </div>
   </section>
 
@@ -1641,7 +1699,7 @@
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
-    listBody: $('list-body'), listLabel: $('list-label'), newListPull: $('new-list-pull'), historyDots: $('history-dots'), historyDotsTrack: $('history-dots-track'),
+    listBody: $('list-body'), listLabel: $('list-label'), newListPull: $('new-list-pull'), newListHint: $('new-list-hint'), editorMeta: $('editor-meta'), historyDots: $('history-dots'), historyDotsTrack: $('history-dots-track'),
     historyUndo: $('history-undo'), historyReuse: $('history-reuse'), historyDelete: $('history-delete'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
@@ -1719,6 +1777,9 @@
   let booting = true;
   let historyPos = 0;
   let liveEditorScrollTop = 0;
+  let scrubState = null;
+  let scrubCandidate = null;
+  let scrubSettleTimer = 0;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
   function b64url(bytes) {
@@ -3553,6 +3614,11 @@
       const page = activeIndex + 1;
       els.historyDots.setAttribute('aria-label', historyPos === 0 ? `Current list, ${page} of ${total}` : `Past list, ${page} of ${total}`);
     }
+    updateNewListHint();
+  }
+  function updateNewListHint() {
+    const hasText = els.input.value.trim().length > 0;
+    els.newListHint.classList.toggle('visible', historyPos === 0 && hasText && els.list.classList.contains('active'));
   }
 
   function formatHistoryWhen(ms) {
@@ -3782,10 +3848,11 @@
     show('list');
     updateShadows();
     updateHistoryDots();
-    if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.input.focus();
+    if (!scrubState && !matchMedia('(hover: none), (pointer: coarse)').matches) els.input.focus();
   }
 
   function updateCount() {
+    updateNewListHint();
     const tasks = parse(els.input.value);
     const open = tasks.filter((t) => !t.done);
     els.clear.hidden = !tasks.length || open.length > 0;
@@ -4721,13 +4788,41 @@
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
   }
+  function animateMetaSwap() {
+    const row = els.editorMeta;
+    row.classList.remove('meta-swap');
+    void row.offsetWidth;
+    row.classList.add('meta-swap');
+  }
+  function snapshotMeta() {
+    return {
+      count: els.count.textContent,
+      readyHidden: els.ready.hidden,
+      clearHidden: els.clear.hidden,
+      reuseHidden: els.historyReuse.hidden,
+      deleteHidden: els.historyDelete.hidden,
+      undoHidden: els.historyUndo.hidden,
+    };
+  }
+  function restoreMeta(meta) {
+    els.count.textContent = meta.count;
+    els.ready.hidden = meta.readyHidden;
+    els.clear.hidden = meta.clearHidden;
+    els.historyReuse.hidden = meta.reuseHidden;
+    els.historyDelete.hidden = meta.deleteHidden;
+    els.historyUndo.hidden = meta.undoHidden;
+  }
+  function swapMeta(meta, animate = false) {
+    restoreMeta(meta);
+    if (animate) animateMetaSwap();
+  }
   function startSwipeCandidate(e) {
-    if (swipeState || swipeCandidate) return;
+    if (swipeState || swipeCandidate || scrubState || scrubCandidate) return;
     if (e.pointerType === 'mouse' || !e.isPrimary) return;
     if (!els.list.classList.contains('active')) return;
     if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
     const target = e.target instanceof Element ? e.target : null;
-    if (target && target.closest('button, summary, details, a, input, select, label')) return;
+    if (target && target.closest('button, summary, details, a, input, select, label, .history-dots')) return;
     const now = performance.now();
     swipeCandidate = {
       id: e.pointerId,
@@ -4762,6 +4857,8 @@
       body.style.transition = 'none';
       body.style.transform = 'translate3d(0, 0, 0)';
       body.classList.add('swiping');
+      body.classList.remove('scrub-forward', 'scrub-backward');
+      els.list.classList.add('gesture-active');
       swipeState = {
         mode: 'pull',
         id: candidate.id,
@@ -4804,6 +4901,7 @@
       body.style.transition = 'none';
       body.style.transform = 'translate3d(0, 0, 0)';
       body.classList.add('swiping');
+      els.list.classList.add('gesture-active');
       return;
     }
     const gap = Math.max(16, Math.min(28, width * 0.06));
@@ -4811,6 +4909,7 @@
     const targetDot = runs.length - targetPos;
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
+    const sourceMeta = snapshotMeta();
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
@@ -4825,7 +4924,9 @@
     clone.style.transition = 'none';
     setHistoryPos(targetPos);
     const targetHeader = snapshotHeader();
+    const targetMeta = snapshotMeta();
     restoreHeader(sourceHeader);
+    restoreMeta(sourceMeta);
     els.list.appendChild(clone);
     if (sourceScroll) {
       const cloneEditor = clone.querySelector('.editor');
@@ -4851,8 +4952,10 @@
     const gap2 = gap;
     body.style.transition = 'none';
     body.classList.add('swiping');
+    body.classList.remove('scrub-forward', 'scrub-backward');
     body.style.transform = `translate3d(${(dir > 0 ? -(width2 + gap2) : width2 + gap2) + dx}px, 0, 0)`;
     body.style.opacity = '0.75';
+    els.list.classList.add('gesture-active');
     swipeState = {
       id: candidate.id,
       edge: false,
@@ -4865,7 +4968,9 @@
       targetPos,
       sourceScroll,
       sourceHeader,
+      sourceMeta,
       targetHeader,
+      targetMeta,
       sourceDot,
       targetDot,
       clone,
@@ -4954,6 +5059,7 @@
         body.style.opacity = '';
         body.classList.remove('swiping');
         els.list.style.removeProperty('--swipe-duration');
+        if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       }, 260);
       return;
     }
@@ -5011,18 +5117,22 @@
         restoreHeader(s.targetHeader);
         updateHistoryDots();
         els.listLabel.textContent = s.targetHeader.label;
+        swapMeta(s.targetMeta, true);
+        if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       } else {
         body.style.transition = '';
         body.style.transform = '';
         body.style.opacity = '';
         body.classList.remove('swiping');
         setHistoryPos(s.sourcePos);
+        restoreMeta(s.sourceMeta);
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
         s.labelClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
         els.list.style.removeProperty('--swipe-duration');
+        if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       }
     }, duration + 20);
   }
@@ -5045,6 +5155,7 @@
         pull.style.transition = '';
         pull.style.opacity = '';
         els.list.style.removeProperty('--swipe-duration');
+        if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       }, 250);
       return;
     }
@@ -5054,6 +5165,7 @@
     const offset = Math.max(0, -s.dx);
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
+    const sourceMeta = snapshotMeta();
     const clone = body.cloneNode(true);
     clone.classList.remove('swiping');
     clone.classList.add('swipe-clone');
@@ -5070,7 +5182,9 @@
     save();
     renderList();
     const targetHeader = snapshotHeader();
+    const targetMeta = snapshotMeta();
     restoreHeader(sourceHeader);
+    restoreMeta(sourceMeta);
     body.style.transition = 'none';
     body.style.transform = `translate3d(${track - offset}px, 0, 0)`;
     body.style.opacity = '0.75';
@@ -5110,8 +5224,112 @@
       restoreHeader(targetHeader);
       updateHistoryDots();
       els.listLabel.textContent = targetHeader.label;
+      swapMeta(targetMeta, true);
+      if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
     }, duration + 20);
   }
+  const SCRUB_PIXELS_PER_PAGE = 36;
+  function scrubRenderPage(s, page) {
+    const previous = s.renderedPage;
+    if (previous === page) {
+      setHistoryDotsPosition(s.pos);
+      return;
+    }
+    s.renderedPage = page;
+    setHistoryPos(s.historyCount - page);
+    const body = els.listBody;
+    body.classList.remove('scrub-forward', 'scrub-backward');
+    void body.offsetWidth;
+    body.classList.add(page > previous ? 'scrub-forward' : 'scrub-backward');
+    animateMetaSwap();
+    els.historyDots.classList.remove('animating');
+    setHistoryDotsPosition(s.pos);
+  }
+  function applyScrubAt(s, clientX) {
+    const raw = s.startPos - (clientX - s.startX) / SCRUB_PIXELS_PER_PAGE;
+    const pos = Math.max(0, Math.min(s.total - 1, raw));
+    s.pos = pos;
+    const page = Math.round(pos);
+    if (page !== s.renderedPage) scrubRenderPage(s, page);
+    else setHistoryDotsPosition(pos);
+  }
+  function startScrub(e) {
+    if (scrubState || swipeState || swipeCandidate) return;
+    if (!els.list.classList.contains('active') || els.historyDots.hidden) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.isPrimary === false) return;
+    if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
+    const runs = loadHistoryStore().runs;
+    const currentPage = runs.length - historyPos;
+    clearTimeout(scrubSettleTimer);
+    scrubSettleTimer = 0;
+    els.historyDots.classList.remove('animating');
+    els.list.style.removeProperty('--swipe-duration');
+    els.listBody.classList.remove('scrub-forward', 'scrub-backward');
+    scrubState = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startPos: currentPage,
+      pos: currentPage,
+      pointerX: e.clientX,
+      renderedPage: currentPage,
+      historyCount: runs.length,
+      total: runs.length + 1,
+      raf: 0,
+    };
+    els.historyDots.classList.add('scrubbing');
+    els.list.classList.add('gesture-active', 'scrubbing');
+  }
+  function finishScrub(e, cancelled = false) {
+    const s = scrubState;
+    if (!s) return;
+    scrubState = null;
+    if (s.raf) {
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+    }
+    const runs = loadHistoryStore().runs;
+    const total = runs.length + 1;
+    if (!cancelled) {
+      const raw = s.startPos - (e.clientX - s.startX) / SCRUB_PIXELS_PER_PAGE;
+      s.pos = Math.max(0, Math.min(total - 1, raw));
+    }
+    const targetPage = cancelled
+      ? Math.max(0, Math.min(total - 1, Math.round(s.startPos)))
+      : Math.max(0, Math.min(total - 1, Math.round(s.pos)));
+    const rerendered = s.renderedPage !== targetPage;
+    if (rerendered) {
+      scrubRenderPage(s, targetPage);
+    } else {
+      els.historyDots.classList.remove('animating');
+      setHistoryDotsPosition(s.pos);
+    }
+    els.historyDots.classList.remove('scrubbing');
+    els.list.classList.remove('gesture-active', 'scrubbing');
+    if (rerendered) {
+      setTimeout(() => els.listBody.classList.remove('scrub-forward', 'scrub-backward'), 190);
+    } else {
+      els.listBody.classList.remove('scrub-forward', 'scrub-backward');
+    }
+    const dots = els.historyDots;
+    dots.classList.remove('animating');
+    setHistoryDotsPosition(s.pos);
+    void dots.offsetWidth;
+    els.list.style.setProperty('--swipe-duration', '260ms');
+    dots.classList.add('animating');
+    setHistoryDotsPosition(targetPage);
+    clearTimeout(scrubSettleTimer);
+    scrubSettleTimer = setTimeout(() => {
+      scrubSettleTimer = 0;
+      dots.classList.remove('animating');
+      els.list.style.removeProperty('--swipe-duration');
+    }, 280);
+  }
+  els.historyDots.addEventListener('pointerdown', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('.history-dots-window')) return;
+    if (e.cancelable) e.preventDefault();
+    startScrub(e);
+  });
   els.list.addEventListener('pointerdown', (e) => {
     if (swipeCandidate) {
       startSwipeCandidate(e);
@@ -5120,6 +5338,18 @@
     startSwipeCandidate(e);
   });
   window.addEventListener('pointermove', (e) => {
+    if (scrubState && e.pointerId === scrubState.id) {
+      scrubState.pointerX = e.clientX;
+      if (!scrubState.raf) {
+        scrubState.raf = requestAnimationFrame(() => {
+          const current = scrubState;
+          if (!current) return;
+          current.raf = 0;
+          applyScrubAt(current, current.pointerX);
+        });
+      }
+      return;
+    }
     if (swipeCandidate && e.pointerId === swipeCandidate.id) {
       const dx = e.clientX - swipeCandidate.startX;
       const dy = e.clientY - swipeCandidate.startY;
@@ -5151,6 +5381,10 @@
     }
   }, { passive: true });
   function endSwipePointer(e) {
+    if (scrubState && e.pointerId === scrubState.id) {
+      finishScrub(e, e.type === 'pointercancel');
+      return;
+    }
     if (swipeCandidate && e.pointerId === swipeCandidate.id) {
       swipeCandidate = null;
       return;
