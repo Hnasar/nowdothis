@@ -105,7 +105,8 @@ test('tray order, theme toggle, and settings persist', async ({ page }) => {
   await expect(page.locator('#settings-modal')).toBeHidden();
 
   await page.locator('#input').fill('just a task');
-  await expect(page.locator('#count')).toContainText('15m / until');
+  await expect(page.locator('#count')).toContainText('15m planned');
+  await expect(page.locator('#count')).toContainText('until');
 
   await page.reload();
   await expect(page.locator('#focus')).toHaveClass(/active/);

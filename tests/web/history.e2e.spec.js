@@ -34,7 +34,7 @@ test('back/forward arrows browse past runs and preserve the live draft', async (
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
   await expect(page.locator('#input')).toHaveValue(/\[x\] one - 1/);
   await expect(page.locator('#input')).toHaveValue(/\[x\] two - 1/);
-  await expect(page.locator('#count')).toHaveText('2m planned / 0m actual');
+  await expect(page.locator('#count')).toHaveText(/2m planned\s+0m actual/);
   await expect(page.locator('#ready')).toBeHidden();
   await expect(page.locator('#clear')).toBeHidden();
   await expect(page.locator('#history-current')).toBeVisible();
@@ -106,7 +106,7 @@ test('replacing a partially completed list archives a partial run', async ({ pag
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#input')).toHaveValue(/\[x\] one - 5/);
   await expect(page.locator('#input')).toHaveValue(/\ntwo - 5/);
-  await expect(page.locator('#count')).toHaveText('10m planned / 0m actual');
+  await expect(page.locator('#count')).toHaveText(/10m planned\s+0m actual/);
   const run = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.at(-1));
   expect(run.completed).toBe(false);
   expect(run.completedTasks).toBe(1);
