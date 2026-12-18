@@ -529,10 +529,10 @@
     font-size: clamp(2rem, min(11vw, 14vh), 7rem);
     font-variant-numeric: tabular-nums;
   }
-  #wait-countdown.flash { animation: countdown-highlight 650ms ease; }
+  #wait-countdown.flash { animation: countdown-highlight 2000ms ease; }
   @keyframes countdown-highlight {
     0%, 100% { color: inherit; transform: scale(1); }
-    18%, 58% { color: var(--relax-accent); transform: scale(1.04); }
+    12%, 80% { color: var(--relax-accent); transform: scale(1.04); }
   }
   .wait-eyebrow {
     color: var(--muted);
@@ -601,10 +601,10 @@
     78% { transform: rotate(2deg); }
   }
   #wait-alarm[aria-checked="true"] { color: var(--fg); }
-  #wait-alarm.ringing { animation: wait-alarm-pulse 540ms ease; }
+  #wait-alarm.ringing { animation: wait-alarm-pulse 2000ms ease; }
   @keyframes wait-alarm-pulse {
     0%, 100% { color: var(--fg); }
-    22%, 62% { color: var(--relax-accent); }
+    12%, 80% { color: var(--relax-accent); }
   }
   #wait-edit { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #wait-alarm:focus-visible .switch { border-color: var(--border-strong); }
@@ -636,10 +636,10 @@
     border-color: var(--fg);
     background: var(--fg);
   }
-  #wait-alarm.ringing .switch { animation: wait-switch-pulse 540ms ease; }
+  #wait-alarm.ringing .switch { animation: wait-switch-pulse 2000ms ease; }
   @keyframes wait-switch-pulse {
     0%, 100% { border-color: var(--fg); background: var(--fg); }
-    22%, 62% { border-color: var(--relax-accent); background: var(--relax-accent); }
+    12%, 80% { border-color: var(--relax-accent); background: var(--relax-accent); }
   }
   #wait-alarm[aria-checked="true"] .switch::after {
     transform: translate(0.82rem, -50%);
@@ -4028,7 +4028,7 @@
     waitCountdownFlashTimeout = setTimeout(() => {
       els.waitCountdown.classList.remove('flash');
       waitCountdownFlashTimeout = 0;
-    }, 650);
+    }, 2000);
   }
   let waitBellTimeout = 0;
   function ringWaitBell() {
@@ -4039,7 +4039,7 @@
     waitBellTimeout = setTimeout(() => {
       els.waitAlarm.classList.remove('ringing');
       waitBellTimeout = 0;
-    }, 540);
+    }, 2000);
   }
   function toggleWaitAlarm() {
     waitAlarmEnabled = !waitAlarmEnabled;
