@@ -155,7 +155,8 @@
     min-height: var(--action-main-height);
     margin: 0 0 var(--edit-gap);
   }
-  .swipe-label-clone {
+  .swipe-label-clone,
+  .swipe-nav-clone {
     position: absolute;
     margin: 0;
     pointer-events: none;
@@ -4608,6 +4609,8 @@
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
+    const nav = els.historyPrev.closest('.history-nav');
+    const navRect = nav.getBoundingClientRect();
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
@@ -4633,6 +4636,19 @@
     labelClone.style.height = `${sourceLabelRect.height}px`;
     labelClone.style.opacity = '0';
     head.appendChild(labelClone);
+    const navClone = nav.cloneNode(true);
+    navClone.classList.add('swipe-nav-clone');
+    navClone.setAttribute('aria-hidden', 'true');
+    navClone.querySelectorAll('button').forEach((btn, index) => {
+      btn.removeAttribute('id');
+      btn.disabled = index === 0 ? targetHeader.prev : targetHeader.next;
+    });
+    navClone.style.left = `${navRect.left - headRect.left}px`;
+    navClone.style.top = `${navRect.top - headRect.top}px`;
+    navClone.style.width = `${navRect.width}px`;
+    navClone.style.height = `${navRect.height}px`;
+    navClone.style.opacity = '0';
+    head.appendChild(navClone);
     const width2 = Math.max(1, body.getBoundingClientRect().width);
     const gap2 = Math.max(16, Math.min(28, width2 * 0.06));
     body.style.transition = 'none';
@@ -4654,6 +4670,8 @@
       targetHeader,
       clone,
       labelClone,
+      nav,
+      navClone,
       lastX: e.clientX,
       prevX: candidate.prevX,
       lastT: performance.now(),
@@ -4687,6 +4705,8 @@
     if (s.labelClone) {
       els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
       s.labelClone.style.opacity = `${progress.toFixed(3)}`;
+      s.nav.style.opacity = `${(1 - progress).toFixed(3)}`;
+      s.navClone.style.opacity = `${progress.toFixed(3)}`;
     }
   }
   function finishSwipe(e, cancelled = false) {
@@ -4726,6 +4746,8 @@
       const labelTransition = `opacity ${duration}ms ${SWIPE_EASE}`;
       els.listLabel.style.transition = labelTransition;
       s.labelClone.style.transition = labelTransition;
+      s.nav.style.transition = labelTransition;
+      s.navClone.style.transition = labelTransition;
     }
     if (commit) {
       const outX = s.dir > 0 ? track : -track;
@@ -4736,6 +4758,8 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '0';
         s.labelClone.style.opacity = '1';
+        s.nav.style.opacity = '0';
+        s.navClone.style.opacity = '1';
       }
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
@@ -4745,6 +4769,8 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '1';
         s.labelClone.style.opacity = '0';
+        s.nav.style.opacity = '1';
+        s.navClone.style.opacity = '0';
       }
     }
     setTimeout(() => {
@@ -4755,8 +4781,11 @@
         body.classList.remove('swiping');
         s.clone.remove();
         s.labelClone.remove();
+        s.navClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
+        s.nav.style.transition = '';
+        s.nav.style.opacity = '';
         restoreHeader(s.targetHeader);
         updateHistoryNav();
         els.listLabel.textContent = s.targetHeader.label;
@@ -4769,8 +4798,11 @@
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
         s.labelClone.remove();
+        s.navClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
+        s.nav.style.transition = '';
+        s.nav.style.opacity = '';
       }
     }, duration + 20);
   }
