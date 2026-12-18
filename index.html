@@ -984,6 +984,7 @@
     font-size: 0.8rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
+    transform: translateZ(0);
     z-index: 20;
   }
   .corner-actions {
@@ -4766,13 +4767,15 @@
     }
     applySwipeAt(s, e.clientX);
     if (s.edge) {
-      body.style.transition = `transform 240ms ${SWIPE_EASE}`;
+      els.list.style.setProperty('--swipe-duration', '240ms');
+      body.style.transition = 'transform var(--swipe-duration) var(--swipe-ease)';
       body.style.transform = 'translate3d(0, 0, 0)';
       setTimeout(() => {
         body.style.transition = '';
         body.style.transform = '';
         body.style.opacity = '';
         body.classList.remove('swiping');
+        els.list.style.removeProperty('--swipe-duration');
       }, 260);
       return;
     }

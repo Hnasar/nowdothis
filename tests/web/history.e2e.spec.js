@@ -263,6 +263,56 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
 });
 
+test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = Array.from({ length: 2 }, (_, i) => ({
+      id: `edge-${i}`, startedAt: now - 10000 + i, endedAt: now - 9000 + i, completed: true,
+      draft: `old task ${i + 1}`, totalTasks: 1, completedTasks: 1, expectedMinutes: 1, actualSeconds: 60,
+      tasks: [{ text: `old task ${i + 1}`, minutes: 1, done: true, actualSeconds: 60, completedAt: now - 9000 + i, resets: 0 }],
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+
+  // Edge swipe at live view (nothing newer than current).
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - 120);
+  await fire('pointerup', startX - 120);
+  await page.waitForTimeout(320);
+  expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+
+  // Go to oldest run, then swipe further back past it.
+  await page.locator('#history-prev').click();
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#history-prev')).toBeDisabled();
+  const cornerBefore = await page.locator('#corner-toggle').boundingBox();
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + 120);
+  await fire('pointerup', startX + 120);
+  await page.waitForTimeout(320);
+  expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  const cornerAfter = await page.locator('#corner-toggle').boundingBox();
+  expect(cornerAfter).toEqual(cornerBefore);
+  expect(errors).toEqual([]);
+});
+
 test('deep history shows an animated jump-to-current button', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
