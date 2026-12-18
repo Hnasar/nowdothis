@@ -4638,6 +4638,8 @@
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
     const nav = els.historyNav;
+    els.historyPrev.style.transition = 'none';
+    els.historyNext.style.transition = 'none';
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
@@ -4718,8 +4720,12 @@
     if (s.labelClone) {
       els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
       s.labelClone.style.opacity = `${progress.toFixed(3)}`;
-      const navOpacity = 1 - 0.35 * Math.sin(Math.PI * progress);
-      s.nav.style.opacity = navOpacity.toFixed(3);
+      const prevFrom = s.sourceHeader.prev ? 0.3 : 1;
+      const prevTo = s.targetHeader.prev ? 0.3 : 1;
+      const nextFrom = s.sourceHeader.next ? 0.3 : 1;
+      const nextTo = s.targetHeader.next ? 0.3 : 1;
+      els.historyPrev.style.opacity = `${(prevFrom + (prevTo - prevFrom) * progress).toFixed(3)}`;
+      els.historyNext.style.opacity = `${(nextFrom + (nextTo - nextFrom) * progress).toFixed(3)}`;
     }
   }
   function finishSwipe(e, cancelled = false) {
@@ -4759,8 +4765,8 @@
       const labelTransition = `opacity ${duration}ms ${SWIPE_EASE}`;
       els.listLabel.style.transition = labelTransition;
       s.labelClone.style.transition = labelTransition;
-      s.nav.style.transition = labelTransition;
-      s.nav.style.opacity = '1';
+      els.historyPrev.style.transition = labelTransition;
+      els.historyNext.style.transition = labelTransition;
     }
     if (commit) {
       const outX = s.dir > 0 ? track : -track;
@@ -4771,6 +4777,8 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '0';
         s.labelClone.style.opacity = '1';
+        els.historyPrev.style.opacity = s.targetHeader.prev ? '0.3' : '1';
+        els.historyNext.style.opacity = s.targetHeader.next ? '0.3' : '1';
       }
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
@@ -4780,6 +4788,8 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '1';
         s.labelClone.style.opacity = '0';
+        els.historyPrev.style.opacity = s.sourceHeader.prev ? '0.3' : '1';
+        els.historyNext.style.opacity = s.sourceHeader.next ? '0.3' : '1';
       }
     }
     setTimeout(() => {
@@ -4792,8 +4802,10 @@
         s.labelClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
-        s.nav.style.transition = '';
-        s.nav.style.opacity = '';
+        els.historyPrev.style.transition = '';
+        els.historyPrev.style.opacity = '';
+        els.historyNext.style.transition = '';
+        els.historyNext.style.opacity = '';
         restoreHeader(s.targetHeader);
         updateHistoryNav();
         els.listLabel.textContent = s.targetHeader.label;
@@ -4808,8 +4820,10 @@
         s.labelClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
-        s.nav.style.transition = '';
-        s.nav.style.opacity = '';
+        els.historyPrev.style.transition = '';
+        els.historyPrev.style.opacity = '';
+        els.historyNext.style.transition = '';
+        els.historyNext.style.opacity = '';
       }
     }, duration + 20);
   }

@@ -217,7 +217,9 @@ test('swiping left/right navigates history with finger-following preview', async
       labelClone: document.querySelectorAll('.swipe-label-clone').length,
       labelCloneOpacity: parseFloat(document.querySelector('.swipe-label-clone').style.opacity),
       labelOpacity: parseFloat(document.getElementById('list-label').style.opacity),
-      navOpacity: parseFloat(document.getElementById('history-nav').style.opacity),
+      navOpacity: parseFloat(document.getElementById('history-nav').style.opacity || 'NaN'),
+      prevOpacity: parseFloat(document.getElementById('history-prev').style.opacity),
+      nextOpacity: parseFloat(document.getElementById('history-next').style.opacity),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -232,8 +234,11 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.labelCloneOpacity).toBeLessThan(1);
   expect(during.labelOpacity).toBeGreaterThan(0);
   expect(during.labelOpacity).toBeLessThan(1);
-  expect(during.navOpacity).toBeGreaterThan(0.5);
-  expect(during.navOpacity).toBeLessThan(1);
+  expect(Number.isNaN(during.navOpacity)).toBe(true);
+  expect(during.prevOpacity).toBeGreaterThan(0.3);
+  expect(during.prevOpacity).toBeLessThan(1);
+  expect(during.nextOpacity).toBeGreaterThan(0.3);
+  expect(during.nextOpacity).toBeLessThan(1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await page.waitForTimeout(500);
@@ -241,7 +246,8 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
-  await expect(page.locator('#history-nav')).not.toHaveAttribute('style', /opacity/);
+  await expect(page.locator('#history-prev')).not.toHaveAttribute('style', /opacity/);
+  await expect(page.locator('#history-next')).not.toHaveAttribute('style', /opacity/);
   await expect(page.locator('#history-prev')).toBeDisabled();
   await expect(page.locator('#history-next')).toBeEnabled();
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
