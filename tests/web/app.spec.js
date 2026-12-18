@@ -143,7 +143,7 @@ test('long editor content uses a native scroll container', async ({ page }) => {
 test('help has privacy note and repo link', async ({ page }) => {
   await page.locator('.tool summary').click();
   const note = page.locator('.tool-note');
-  await expect(note).toContainText('stored locally');
+  await expect(note).toContainText('privately stored on your device');
   await expect(note.locator('a')).toHaveAttribute('href', 'https://github.com/Hnasar/nowdothis');
 });
 
