@@ -529,10 +529,10 @@
     font-size: clamp(2rem, min(11vw, 14vh), 7rem);
     font-variant-numeric: tabular-nums;
   }
-  #wait-countdown.flash { animation: countdown-highlight 2200ms ease; }
+  #wait-countdown.flash { animation: countdown-highlight 650ms ease; }
   @keyframes countdown-highlight {
     0%, 100% { color: inherit; transform: scale(1); }
-    12%, 80% { color: var(--relax-accent); transform: scale(1.04); }
+    18%, 58% { color: var(--relax-accent); transform: scale(1.04); }
   }
   .wait-eyebrow {
     color: var(--muted);
@@ -600,7 +600,12 @@
     58% { transform: rotate(-4deg); }
     78% { transform: rotate(2deg); }
   }
-  #wait-alarm[aria-checked="true"] { color: var(--relax-accent); }
+  #wait-alarm[aria-checked="true"] { color: var(--fg); }
+  #wait-alarm.ringing { animation: wait-alarm-pulse 540ms ease; }
+  @keyframes wait-alarm-pulse {
+    0%, 100% { color: var(--fg); }
+    22%, 62% { color: var(--relax-accent); }
+  }
   #wait-edit { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #wait-alarm:focus-visible .switch { border-color: var(--border-strong); }
   #wait-alarm:focus-visible .switch::after { background: var(--fg); opacity: 0.8; }
@@ -628,8 +633,13 @@
     transition: transform 140ms ease, background 140ms ease, opacity 140ms ease;
   }
   #wait-alarm[aria-checked="true"] .switch {
-    border-color: var(--relax-accent);
-    background: var(--relax-accent);
+    border-color: var(--fg);
+    background: var(--fg);
+  }
+  #wait-alarm.ringing .switch { animation: wait-switch-pulse 540ms ease; }
+  @keyframes wait-switch-pulse {
+    0%, 100% { border-color: var(--fg); background: var(--fg); }
+    22%, 62% { border-color: var(--relax-accent); background: var(--relax-accent); }
   }
   #wait-alarm[aria-checked="true"] .switch::after {
     transform: translate(0.82rem, -50%);
@@ -971,7 +981,7 @@
     #focus #task, #task .strike, #focus #done,
     #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
-    .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing .bell svg, #history-jump { animation: none !important; }
+    .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing, #wait-alarm.ringing .switch, #wait-alarm.ringing .bell svg, #history-jump { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -4018,7 +4028,7 @@
     waitCountdownFlashTimeout = setTimeout(() => {
       els.waitCountdown.classList.remove('flash');
       waitCountdownFlashTimeout = 0;
-    }, 2200);
+    }, 650);
   }
   let waitBellTimeout = 0;
   function ringWaitBell() {
