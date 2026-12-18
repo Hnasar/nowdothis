@@ -2324,10 +2324,11 @@
 
   async function captureFeedbackView() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      els.fbStatus.textContent = 'screen capture not available';
+      els.fbStatus.textContent = 'screen capture unavailable — take a screenshot and attach it';
       return;
     }
     let stream;
+    let hidModal = false;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser' }, preferCurrentTab: true });
       const video = document.createElement('video');
@@ -2339,17 +2340,24 @@
         video.onerror = reject;
       });
       await video.play();
+      els.feedbackModal.style.visibility = 'hidden';
+      hidModal = true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       canvas.getContext('2d').drawImage(video, 0, 0);
+      els.feedbackModal.style.visibility = '';
+      hidModal = false;
       stream.getTracks().forEach((track) => track.stop());
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (blob) addFeedbackImages([new File([blob], 'capture.png', { type: 'image/png' })]);
     } catch {
       if (stream) stream.getTracks().forEach((track) => track.stop());
       els.fbStatus.textContent = 'capture cancelled or unavailable';
+    } finally {
+      if (hidModal) els.feedbackModal.style.visibility = '';
     }
   }
 
