@@ -42,6 +42,7 @@ Now do this                         [ ← ] [ → ]
   - Swipe right → previous/older run; swipe left → newer/next run/live.
   - Neighbor view follows the finger, snaps to the next view past ~25% width or on a fling, and otherwise springs back; edge swipes rubber-band and snap back.
   - At the live list, swiping left pulls against increasing friction to reveal a new-list button; crossing the threshold primes it, backing off unprimes it, and releasing while primed animates to a fresh empty list while archiving the previous list (empty live list is a no-op).
+  - After moving forward toward the live list from at least 3 runs back, a fast-forward button appears above **→**; navigating backward hides it. Tapping it animates a rapid carousel swipe through every intermediate run back to the live list.
   - Vertical scrolling/text editing gestures are not hijacked (horizontal intent only, interactive controls excluded).
 - Optional keyboard shortcut on the list screen: `Alt+←` / `Alt+→` when not typing in a text field.
 - Remove the tray **history** action and the standalone history modal from the earlier draft. History lives in the editor itself.

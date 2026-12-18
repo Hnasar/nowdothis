@@ -1702,6 +1702,8 @@
   let state = { tasks: [], index: 0 };
   let booting = true;
   let historyPos = 0;
+  let historyJumpForward = false;
+  let fastForwarding = false;
   let liveEditorScrollTop = 0;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
@@ -3504,11 +3506,12 @@
   function updateHistoryNav() {
     const runs = loadHistoryStore().runs;
     if (historyPos > runs.length) historyPos = runs.length;
+    if (historyPos === 0) historyJumpForward = false;
     const hasHistory = runs.length > 0;
     els.historyNav.hidden = !hasHistory;
     els.historyPrev.disabled = !hasHistory || historyPos >= runs.length;
     els.historyNext.disabled = !hasHistory || historyPos <= 0;
-    els.historyJump.hidden = !hasHistory || historyPos < 3;
+    els.historyJump.hidden = !hasHistory || historyPos < 3 || !historyJumpForward;
     els.clearHistory.hidden = !hasHistory;
   }
 
@@ -4689,7 +4692,7 @@
     els.historyNav.hidden = header.navHidden;
   }
   function startSwipeCandidate(e) {
-    if (swipeState || swipeCandidate) return;
+    if (swipeState || swipeCandidate || fastForwarding) return;
     if (e.pointerType === 'mouse' || !e.isPrimary) return;
     if (!els.list.classList.contains('active')) return;
     if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
@@ -4776,6 +4779,7 @@
     const gap = Math.max(16, Math.min(28, width * 0.06));
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
+    const sourceJumpForward = historyJumpForward;
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
@@ -4789,9 +4793,11 @@
     clone.style.width = `${width}px`;
     clone.style.transform = `translate3d(${dx}px, 0, 0)`;
     clone.style.transition = 'none';
+    historyJumpForward = dir < 0;
     setHistoryPos(targetPos);
     const targetHeader = snapshotHeader();
     restoreHeader(sourceHeader);
+    els.historyJump.hidden = !(dir < 0 && sourcePos >= 3);
     els.list.appendChild(clone);
     if (sourceScroll) {
       const cloneEditor = clone.querySelector('.editor');
@@ -4838,6 +4844,7 @@
       sourceScroll,
       sourceHeader,
       targetHeader,
+      sourceJumpForward,
       clone,
       labelClone,
       nav,
@@ -4993,6 +5000,7 @@
         body.style.transform = '';
         body.style.opacity = '';
         body.classList.remove('swiping');
+        historyJumpForward = s.sourceJumpForward;
         setHistoryPos(s.sourcePos);
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
@@ -5095,6 +5103,80 @@
       els.listLabel.textContent = targetHeader.label;
     }, duration + 20);
   }
+  function animateHistoryStep(toPos, duration, geom, done) {
+    const body = els.listBody;
+    const clone = body.cloneNode(true);
+    clone.classList.remove('swiping');
+    clone.classList.add('swipe-clone');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.removeAttribute('id');
+    clone.style.top = `${geom.top}px`;
+    clone.style.left = `${geom.left}px`;
+    clone.style.width = `${geom.width}px`;
+    setHistoryPos(toPos);
+    body.classList.add('swiping');
+    els.list.appendChild(clone);
+    const easing = 'cubic-bezier(.22,.8,.28,1)';
+    const cloneAnim = clone.animate([
+      { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+      { transform: `translate3d(${-geom.track}px, 0, 0)`, opacity: 0.75 },
+    ], { duration, easing, fill: 'both' });
+    const bodyAnim = body.animate([
+      { transform: `translate3d(${geom.track}px, 0, 0)`, opacity: 0.75 },
+      { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+    ], { duration, easing, fill: 'both' });
+    setTimeout(() => {
+      cloneAnim.cancel();
+      bodyAnim.cancel();
+      clone.remove();
+      body.classList.remove('swiping');
+      done();
+    }, duration);
+  }
+  function fastForwardHistory() {
+    if (fastForwarding || !els.list.classList.contains('active') || historyPos <= 0) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      historyJumpForward = false;
+      setHistoryPos(0);
+      return;
+    }
+    fastForwarding = true;
+    const steps = historyPos;
+    const duration = Math.round(Math.max(28, Math.min(130, 600 / steps)));
+    const body = els.listBody;
+    const rect = body.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const gap = Math.max(16, Math.min(28, width * 0.06));
+    const geom = { width, track: width + gap, top: body.offsetTop, left: body.offsetLeft };
+    els.historyJump.blur();
+    els.listLabel.style.transition = 'opacity 100ms ease';
+    els.historyNav.style.transition = 'opacity 100ms ease';
+    els.listLabel.style.opacity = '0';
+    els.historyNav.style.opacity = '0';
+    const finish = () => {
+      fastForwarding = false;
+      historyJumpForward = false;
+      updateHistoryNav();
+      els.listLabel.style.transition = 'opacity 160ms ease';
+      els.historyNav.style.transition = 'opacity 160ms ease';
+      els.listLabel.style.opacity = '1';
+      els.historyNav.style.opacity = '1';
+      setTimeout(() => {
+        els.listLabel.style.transition = '';
+        els.listLabel.style.opacity = '';
+        els.historyNav.style.transition = '';
+        els.historyNav.style.opacity = '';
+      }, 180);
+    };
+    const step = () => {
+      if (historyPos <= 0) {
+        finish();
+        return;
+      }
+      animateHistoryStep(historyPos - 1, duration, geom, step);
+    };
+    step();
+  }
   els.list.addEventListener('pointerdown', (e) => {
     if (swipeCandidate) {
       startSwipeCandidate(e);
@@ -5156,25 +5238,28 @@
     updateHistoryNav();
   });
   els.historyPrev.addEventListener('click', () => {
-    if (!els.list.classList.contains('active')) return;
-    if (historyPos < loadHistoryStore().runs.length) setHistoryPos(historyPos + 1);
+    if (fastForwarding || !els.list.classList.contains('active')) return;
+    if (historyPos < loadHistoryStore().runs.length) {
+      historyJumpForward = false;
+      setHistoryPos(historyPos + 1);
+    }
   });
   els.historyNext.addEventListener('click', () => {
-    if (!els.list.classList.contains('active')) return;
-    if (historyPos > 0) setHistoryPos(historyPos - 1);
+    if (fastForwarding || !els.list.classList.contains('active')) return;
+    if (historyPos > 0) {
+      historyJumpForward = true;
+      setHistoryPos(historyPos - 1);
+    }
   });
-  els.historyJump.addEventListener('click', () => {
-    if (!els.list.classList.contains('active')) return;
-    if (historyPos > 0) setHistoryPos(0);
-  });
+  els.historyJump.addEventListener('click', fastForwardHistory);
   els.historyReuse.addEventListener('click', () => {
-    if (historyPos <= 0) return;
+    if (fastForwarding || historyPos <= 0) return;
     const runs = loadHistoryStore().runs;
     const run = runs[runs.length - historyPos];
     if (run) reuseHistoryRun(run);
   });
   els.historyDelete.addEventListener('click', () => {
-    if (historyPos <= 0) return;
+    if (fastForwarding || historyPos <= 0) return;
     const runs = loadHistoryStore().runs;
     const run = runs[runs.length - historyPos];
     if (run) deleteHistoryRun(run, historyPos);

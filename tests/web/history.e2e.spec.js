@@ -435,10 +435,10 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
 });
 
-test('deep history shows an animated jump-to-current button', async ({ page }) => {
+test('deep history shows fast-forward only when moving forward and animates past every card', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
-    const runs = Array.from({ length: 4 }, (_, i) => ({
+    const runs = Array.from({ length: 5 }, (_, i) => ({
       id: `run-${i}`,
       startedAt: now - 10000 + i,
       endedAt: now - 9000 + i,
@@ -454,17 +454,82 @@ test('deep history shows an animated jump-to-current button', async ({ page }) =
   });
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 13, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+
   await expect(page.locator('#history-jump')).toBeHidden();
   await page.locator('#history-prev').click();
   await page.locator('#history-prev').click();
   await expect(page.locator('#history-jump')).toBeHidden();
   await page.locator('#history-prev').click();
+  await expect(page.locator('#history-jump')).toBeHidden();
+
+  // Swiping backward (right, older) keeps fast-forward hidden.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + dx);
+  await expect(page.locator('.swipe-clone')).toHaveCount(1);
+  await expect(page.locator('#history-jump')).toBeHidden();
+  await fire('pointerup', startX + dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#history-jump')).toBeHidden();
+
+  // Swiping forward (left, newer) reveals fast-forward and keeps it visible after settling.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - dx);
   await expect(page.locator('#history-jump')).toBeVisible();
   await expect(page.locator('#history-jump')).toHaveCSS('animation-name', 'history-jump-in');
+  await fire('pointerup', startX - dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#history-jump')).toBeVisible();
+
+  // Swiping backward again hides it immediately and after settling.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + dx);
+  await expect(page.locator('#history-jump')).toBeHidden();
+  await fire('pointerup', startX + dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#history-jump')).toBeHidden();
+
+  // Forward swipe back to depth 3, then fast-forward animates through every intermediate card.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - dx);
+  await fire('pointerup', startX - dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#history-jump')).toBeVisible();
+  await page.evaluate(() => {
+    window.__ff = { clones: 0, values: [] };
+    const list = document.getElementById('list');
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (node.nodeType === 1 && node.classList.contains('swipe-clone')) {
+            window.__ff.clones += 1;
+            window.__ff.values.push(document.getElementById('input').value);
+          }
+        }
+      }
+    }).observe(list, { childList: true });
+  });
   await page.locator('#history-jump').click();
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#history-jump')).toBeHidden();
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
+  const ff = await page.evaluate(() => window.__ff);
+  expect(ff.clones).toBe(3);
+  expect(ff.values).toEqual(['old task 4', 'old task 5', '']);
+  await page.waitForTimeout(220);
+  await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
+  await expect(page.locator('#history-nav')).not.toHaveAttribute('style', /opacity/);
 });
 
 test('history survives reload, and malformed history falls back safely', async ({ page }) => {
