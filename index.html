@@ -3462,7 +3462,7 @@
     show('list');
     updateShadows();
     updateHistoryNav();
-    els.input.focus();
+    if (!matchMedia('(hover: none), (pointer: coarse)').matches) els.input.focus();
   }
 
   function updateCount() {

@@ -149,7 +149,7 @@ test('help has privacy note and repo link', async ({ page }) => {
 });
 
 test.describe('mobile', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('time labels stay inside the editor', async ({ page }) => {
     await page.locator('#input').fill('2pm\nMerge pherrit - 15\nPrep goals - 15');
@@ -164,6 +164,15 @@ test.describe('mobile', () => {
       });
     });
     expect(fits).toBe(true);
+  });
+
+  test('switching to edit does not focus the keyboard on mobile', async ({ page }) => {
+    await page.locator('#input').fill('one task');
+    await page.locator('#ready').click();
+    await expect(page.locator('#focus')).toHaveClass(/active/);
+    await page.locator('#edit-focus').click();
+    await expect(page.locator('#list')).toHaveClass(/active/);
+    await expect(page.locator('#input')).not.toBeFocused();
   });
 
   test('wrapped lines get continuation arrows without shifting text', async ({ page }) => {
