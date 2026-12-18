@@ -143,6 +143,22 @@ test('overdue timed tasks are scheduled from now and match the summary end time'
   expect(count.split('until ')[1].trim()).toBe(end);
 });
 
+test('a past final timed task rolls to the next day and waits instead of starting now', async ({ page }) => {
+  const now = new Date();
+  const minutesNow = now.getHours() * 60 + now.getMinutes();
+  test.skip(minutesNow === 0, 'cannot construct an earlier time today at midnight');
+  const pastMinutes = minutesNow - 1;
+  const h24 = Math.floor(pastMinutes / 60);
+  const mins = String(pastMinutes % 60).padStart(2, '0');
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const ap = h24 >= 12 ? 'pm' : 'am';
+  await page.locator('#input').fill(`${h12}:${mins}${ap}: timed - 1`);
+  await page.locator('#ready').click();
+  await expect(page.locator('#wait-actions')).toBeVisible();
+  await expect(page.locator('#wait-next')).toBeHidden();
+  await expect(page.locator('#wait-label')).toContainText('Relax until the next task');
+});
+
 test('scheduled intervals continue after a done timed task and never show seconds', async ({ page }) => {
   await page.locator('#input').fill('[x] 7:54am: Plan - 1s\nDress - 3m\n10:15am: prep - 15m');
   const lines = page.locator('.shadow-line');

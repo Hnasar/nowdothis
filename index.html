@@ -2908,31 +2908,56 @@
     return time;
   }
 
-  function projectEnd(tasks, fromMs, fromIndex = 0) {
+  function anchorOnTomorrow(startMin, nowMs = Date.now()) {
+    const mins = ((Math.round(startMin) % 1440) + 1440) % 1440;
+    const d = new Date(nowMs);
+    d.setDate(d.getDate() + 1);
+    d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+    return d.getTime();
+  }
+
+  function shouldRollTimedToTomorrow(tasks, nowMs = Date.now()) {
+    const pendingTimed = tasks.filter((t) => t && !t.done && t.start != null);
+    if (!pendingTimed.length) return false;
+    const now = new Date(nowMs);
+    const nowMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    if (pendingTimed.some((t) => t.start > nowMins)) return false;
+    const last = pendingTimed[pendingTimed.length - 1];
+    const endMins = last.start + (last.minutes || defaultMinutes);
+    return endMins <= nowMins;
+  }
+
+  function scheduleTimeline(tasks, fromMs, fromIndex = 0) {
+    const nowMs = Date.now();
+    const rollTomorrow = shouldRollTimedToTomorrow(tasks.slice(fromIndex), nowMs);
     let cursor = fromMs;
-    for (let i = fromIndex; i < tasks.length; i++) {
+    const slots = [];
+    for (let i = 0; i < tasks.length; i++) {
       const t = tasks[i];
-      if (!t || t.done) continue;
-      const dur = (t.minutes || defaultMinutes) * 60000;
-      if (t.start != null) cursor = Math.max(cursor, anchorMsFor(t.start, cursor));
-      cursor += dur;
+      if (i < fromIndex || !t || t.done) {
+        slots.push(null);
+        continue;
+      }
+      const dur = Math.max(0, (t.minutes || defaultMinutes) * 60000);
+      let startMs = cursor;
+      if (t.start != null) {
+        const anchor = rollTomorrow ? anchorOnTomorrow(t.start, nowMs) : anchorMsFor(t.start, cursor);
+        startMs = Math.max(cursor, anchor);
+      }
+      cursor = startMs + dur;
+      slots.push({ startMs, endMs: cursor });
     }
-    return cursor;
+    return { slots, end: cursor };
+  }
+
+  function projectEnd(tasks, fromMs, fromIndex = 0) {
+    return scheduleTimeline(tasks, fromMs, fromIndex).end;
   }
 
   function computeSchedule(tasks) {
-    const now = Date.now();
     const hasTimed = tasks.some((t) => t && t.start != null);
     if (!hasTimed) return tasks.map(() => null);
-    let cursor = now;
-    return tasks.map((t) => {
-      if (!t || t.done) return null;
-      const dur = Math.max(0, (t.minutes || defaultMinutes) * 60000);
-      if (t.start != null) cursor = Math.max(cursor, anchorMsFor(t.start, cursor));
-      const startMs = cursor;
-      cursor = startMs + dur;
-      return { startMs, endMs: cursor };
-    });
+    return scheduleTimeline(tasks, Date.now()).slots;
   }
 
   function timeParts(ms, withSeconds = false) {
@@ -4092,7 +4117,8 @@
     }
     const savedWait = typeof state.waitUntil === 'number' && state.waitUntil > 0 ? state.waitUntil : 0;
     if (task.start != null && !task.skipWait) {
-      const anchor = savedWait || anchorMsFor(task.start);
+      const rollTomorrow = shouldRollTimedToTomorrow(state.tasks.slice(state.index));
+      const anchor = savedWait || (rollTomorrow ? anchorOnTomorrow(task.start) : anchorMsFor(task.start));
       if (Date.now() < anchor) {
         startWaiting(task, anchor);
         return;
