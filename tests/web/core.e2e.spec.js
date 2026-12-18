@@ -59,6 +59,25 @@ test('done tasks store expected and actual time using took', async ({ page }) =>
   await expect(page.locator('#input')).toHaveValue('[x] finished - 30 took 10m');
 });
 
+test('URLs in task text become clickable links in edit and focus views', async ({ page }) => {
+  const text = 'read https://example.com/docs, then (www.example.org/help).';
+  await page.locator('#input').fill(text);
+  const editLinks = page.locator('#shadows-inner a.todo-link');
+  await expect(editLinks).toHaveCount(2);
+  await expect(editLinks.nth(0)).toHaveAttribute('href', 'https://example.com/docs');
+  await expect(editLinks.nth(1)).toHaveAttribute('href', 'https://www.example.org/help');
+  await expect(editLinks.nth(0)).toHaveAttribute('target', '_blank');
+  await expect(editLinks.nth(0)).toHaveCSS('pointer-events', 'auto');
+
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  const focusLinks = page.locator('#task a.todo-link');
+  await expect(focusLinks).toHaveCount(2);
+  await expect(focusLinks.nth(0)).toHaveAttribute('href', 'https://example.com/docs');
+  await expect(focusLinks.nth(1)).toHaveAttribute('href', 'https://www.example.org/help');
+  await expect(page.locator('#task-text')).toHaveText(text);
+});
+
 test('share link round-trips through import', async ({ page }) => {
   await page.locator('#input').fill('alpha - 5\n2pm: beta - 10');
   await openTray(page);

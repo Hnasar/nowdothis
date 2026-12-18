@@ -205,12 +205,13 @@ test('swiping left/right navigates history with finger-following preview', async
   await fire('pointerdown', startX);
   await fire('pointermove', startX + dx);
   await expect(page.locator('.swipe-clone')).toHaveCount(1);
+  await expect.poll(() => page.locator('.swipe-clone').evaluate((el) => el.style.transform)).toContain(`translate3d(${dx}px, 0px, 0px)`);
   const during = await page.evaluate(() => ({
     clone: document.querySelector('.swipe-clone').style.transform,
     body: document.getElementById('list-body').style.transform,
   }));
-  expect(during.clone).toContain(`translateX(${dx}px)`);
-  expect(during.body).toContain('translateX');
+  expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
+  expect(during.body).toContain('translate3d');
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await page.waitForTimeout(500);
