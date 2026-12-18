@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#list')).toHaveClass(/active/);
 });
 
-test('text above and below the editor are equally spaced and share typography', async ({ page }) => {
+test('text above and below the editor are equally spaced, share typography, and center the dot visualizer', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
     localStorage.setItem('nowdothis.history.v1', JSON.stringify({
@@ -25,7 +25,7 @@ test('text above and below the editor are equally spaced and share typography', 
     const metrics = await page.evaluate(() => {
       const box = (selector) => {
         const r = document.querySelector(selector).getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, height: r.height };
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
       };
       const style = (selector) => {
         const s = getComputedStyle(document.querySelector(selector));
@@ -38,8 +38,8 @@ test('text above and below the editor are equally spaced and share typography', 
       };
       return {
         label: box('.list-head .label'),
-        arrows: box('.history-nav button'),
         editor: box('#editor'),
+        dots: box('#history-dots'),
         summary: box('.summary'),
         labelStyle: style('.list-head .label'),
         summaryStyle: style('.summary'),
@@ -48,7 +48,11 @@ test('text above and below the editor are equally spaced and share typography', 
     const above = metrics.editor.top - metrics.label.bottom;
     const below = metrics.summary.top - metrics.editor.bottom;
     expect(Math.abs(above - below)).toBeLessThan(0.5);
-    expect(Math.abs(metrics.editor.top - metrics.arrows.bottom - above)).toBeLessThan(0.5);
+    const dotsCenterY = metrics.dots.top + metrics.dots.height / 2;
+    const dotsCenterX = metrics.dots.left + metrics.dots.width / 2;
+    const editorCenterX = metrics.editor.left + metrics.editor.width / 2;
+    expect(Math.abs((dotsCenterY - metrics.editor.bottom) - (metrics.summary.top - dotsCenterY))).toBeLessThan(0.5);
+    expect(Math.abs(dotsCenterX - editorCenterX)).toBeLessThan(0.5);
     expect(metrics.labelStyle).toEqual(metrics.summaryStyle);
   }
 });

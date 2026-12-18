@@ -7,12 +7,44 @@ async function openTray(page) {
   }
 }
 
+async function swipe(page, direction) {
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55) * direction;
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 21, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + dx);
+  await fire('pointerup', startX + dx);
+  await page.waitForTimeout(520);
+}
+
+async function dotsState(page) {
+  return page.evaluate(() => {
+    const dots = document.getElementById('history-dots');
+    return {
+      hidden: dots.hidden,
+      label: dots.getAttribute('aria-label'),
+      count: dots.querySelectorAll('.history-dot').length,
+      visible: parseFloat(dots.style.getPropertyValue('--dot-visible') || '0'),
+      active: parseFloat(dots.style.getPropertyValue('--dot-active') || '0'),
+      track: parseFloat(dots.style.getPropertyValue('--dot-track') || '0'),
+      animating: dots.classList.contains('animating'),
+    };
+  });
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#list')).toHaveClass(/active/);
 });
 
-test('back/forward arrows browse past runs and preserve the live draft', async ({ page }) => {
+test('swiping browses past runs and preserves the live draft', async ({ page }) => {
   await page.locator('#input').fill('one - 1\ntwo - 1');
   await page.locator('#ready').click();
   await page.locator('#done').click();
@@ -25,11 +57,11 @@ test('back/forward arrows browse past runs and preserve the live draft', async (
   await expect(page.locator('#focus')).toHaveClass(/active/);
   await page.locator('#edit-focus').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  await expect(page.locator('#history-prev')).toBeEnabled();
-  await expect(page.locator('#history-next')).toBeDisabled();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 2, active: 1, label: 'Current list, 2 of 2' });
 
   await page.locator('#input').fill('fresh live draft - 5');
-  await page.locator('#history-prev').click();
+  await swipe(page, 1);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
   await expect(page.locator('#input')).toHaveValue(/\[x\] one - 1/);
@@ -39,20 +71,18 @@ test('back/forward arrows browse past runs and preserve the live draft', async (
   await expect(page.locator('#clear')).toBeHidden();
   await expect(page.locator('#history-reuse')).toBeVisible();
   await expect(page.locator('#history-delete')).toBeVisible();
-  await expect(page.locator('#history-prev')).toBeDisabled();
-  await expect(page.locator('#history-next')).toBeEnabled();
+  expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 2' });
 
-  await page.locator('#history-next').click();
+  await swipe(page, -1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
   await expect(page.locator('#input')).toHaveValue('fresh live draft - 5');
   await expect(page.locator('#ready')).toBeVisible();
   await expect(page.locator('#history-reuse')).toBeHidden();
   await expect(page.locator('#history-delete')).toBeHidden();
-  await expect(page.locator('#history-prev')).toBeEnabled();
-  await expect(page.locator('#history-next')).toBeDisabled();
+  expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Current list, 2 of 2' });
 
-  await page.locator('#history-prev').click();
+  await swipe(page, 1);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await page.keyboard.press('Escape');
   await expect(page.locator('#list-label')).toHaveText('Now do this');
@@ -74,7 +104,7 @@ test('undo from the finished screen removes the archived run', async ({ page }) 
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs.length);
   expect(after).toBe(0);
   await page.locator('#edit-focus').click();
-  await expect(page.locator('#history-nav')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeHidden();
 });
 
 test('replacing a partially completed list archives a partial run', async ({ page }) => {
@@ -102,8 +132,8 @@ test('replacing a partially completed list archives a partial run', async ({ pag
   await expect(page.locator('#task-text')).toHaveText('replacement');
   await page.locator('#edit-focus').click();
 
-  await expect(page.locator('#history-prev')).toBeEnabled();
-  await page.locator('#history-prev').click();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  await swipe(page, 1);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#input')).toHaveValue(/\[x\] one - 5/);
   await expect(page.locator('#input')).toHaveValue(/\ntwo - 5/);
@@ -120,7 +150,7 @@ test('settings clear history empties history without touching the live list', as
   await page.locator('#done').click();
   await expect(page.locator('#finished')).toHaveClass(/active/);
   await page.locator('#finished-edit').click();
-  await expect(page.locator('#history-prev')).toBeEnabled();
+  await expect(page.locator('#history-dots')).toBeVisible();
 
   await openTray(page);
   await page.locator('#settings-btn').click();
@@ -133,14 +163,14 @@ test('settings clear history empties history without touching the live list', as
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings-modal')).toBeHidden();
-  await expect(page.locator('#history-nav')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeHidden();
   await expect(page.locator('#input')).toHaveValue(/\[x\] kept - 1/);
   await expect(page.locator('#ready')).toBeVisible();
   await page.locator('#ready').click();
   await expect(page.locator('#finished')).toHaveClass(/active/);
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.locator('#finished-edit').click();
-  await expect(page.locator('#history-nav')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeHidden();
 });
 
 test('past view reuse resets tasks and delete has temporary undo', async ({ page }) => {
@@ -153,7 +183,7 @@ test('past view reuse resets tasks and delete has temporary undo', async ({ page
   await page.locator('#clear').click();
   await expect(page.locator('#input')).toHaveValue('');
 
-  await page.locator('#history-prev').click();
+  await swipe(page, 1);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#history-reuse')).toBeVisible();
   await expect(page.locator('#history-delete')).toBeVisible();
@@ -164,15 +194,18 @@ test('past view reuse resets tasks and delete has temporary undo', async ({ page
   const reused = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')).tasks[0]);
   expect(reused.done).toBeFalsy();
 
-  await page.locator('#history-prev').click();
+  await swipe(page, 1);
   await page.locator('#history-delete').click();
   await expect(page.locator('#history-undo')).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.length)).toBe(0);
+  await expect(page.locator('#history-dots')).toBeHidden();
   await page.locator('#history-undo').click();
   await expect(page.locator('#history-undo')).toBeHidden();
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#input')).toHaveValue(/\[x\] old task - 5 took /);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.length)).toBe(1);
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 2, active: 0, label: 'Past list, 1 of 2' });
 });
 
 test('swiping left/right navigates history with finger-following preview', async ({ page }) => {
@@ -182,6 +215,7 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#finished')).toHaveClass(/active/);
   await page.locator('#finished-edit').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
+  expect(await dotsState(page)).toMatchObject({ count: 2, active: 1, track: 0 });
 
   const box = await page.locator('#list-body').boundingBox();
   const y = box.y + 40;
@@ -190,9 +224,7 @@ test('swiping left/right navigates history with finger-following preview', async
   const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
     const target = type === 'pointerdown' ? document.getElementById('input') : window;
     target.dispatchEvent(new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      pointerId: 7,
+      bubbles: true, cancelable: true, pointerId: 7,
       pointerType: 'touch',
       isPrimary: true,
       clientX: x,
@@ -208,6 +240,7 @@ test('swiping left/right navigates history with finger-following preview', async
     const clone = document.querySelector('.swipe-clone');
     const body = document.getElementById('list-body');
     const match = body.style.transform.match(/translate3d\((-?[\d.]+)px/);
+    const dots = document.getElementById('history-dots');
     return {
       clone: clone.style.transform,
       body: body.style.transform,
@@ -217,10 +250,8 @@ test('swiping left/right navigates history with finger-following preview', async
       labelClone: document.querySelectorAll('.swipe-label-clone').length,
       labelCloneOpacity: parseFloat(document.querySelector('.swipe-label-clone').style.opacity),
       labelOpacity: parseFloat(document.getElementById('list-label').style.opacity),
-      navOpacity: parseFloat(document.getElementById('history-nav').style.opacity || 'NaN'),
-      prevOpacity: parseFloat(getComputedStyle(document.getElementById('history-prev')).opacity),
-      nextOpacity: parseFloat(getComputedStyle(document.getElementById('history-next')).opacity),
-      navCustomProgress: parseFloat(document.getElementById('history-nav').style.getPropertyValue('--swipe-progress')),
+      dotActive: parseFloat(dots.style.getPropertyValue('--dot-active')),
+      dotsAnimating: dots.classList.contains('animating'),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -235,24 +266,19 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.labelCloneOpacity).toBeLessThan(1);
   expect(during.labelOpacity).toBeGreaterThan(0);
   expect(during.labelOpacity).toBeLessThan(1);
-  expect(Number.isNaN(during.navOpacity)).toBe(true);
-  expect(during.prevOpacity).toBeGreaterThan(0.3);
-  expect(during.prevOpacity).toBeLessThan(1);
-  expect(during.nextOpacity).toBeGreaterThan(0.3);
-  expect(during.nextOpacity).toBeLessThan(1);
-  expect(during.navCustomProgress).toBeGreaterThan(0);
-  expect(during.navCustomProgress).toBeLessThan(1);
+  expect(during.dotActive).toBeGreaterThan(0);
+  expect(during.dotActive).toBeLessThan(1);
+  expect(during.dotsAnimating).toBe(false);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
+  await expect(page.locator('#history-dots')).toHaveClass(/animating/);
   await page.waitForTimeout(500);
   await expect(page.locator('.swipe-clone')).toHaveCount(0);
   await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
-  await expect(page.locator('#history-nav')).not.toHaveAttribute('style', /opacity/);
-  await expect(page.locator('#history-nav')).not.toHaveClass(/swipe-dragging|swipe-animating/);
-  await expect(page.locator('#history-prev')).toBeDisabled();
-  await expect(page.locator('#history-next')).toBeEnabled();
+  await expect(page.locator('#history-dots')).not.toHaveClass(/animating/);
+  expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 2' });
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
 
   await fire('pointerdown', startX);
@@ -261,6 +287,7 @@ test('swiping left/right navigates history with finger-following preview', async
   await page.waitForTimeout(500);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
+  expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Current list, 2 of 2' });
 });
 
 test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
@@ -278,6 +305,7 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
   });
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
+  expect(await dotsState(page)).toMatchObject({ count: 3, active: 2, label: 'Current list, 3 of 3' });
   const box = await page.locator('#list-body').boundingBox();
   const y = box.y + 40;
   const startX = box.x + box.width / 2;
@@ -288,18 +316,20 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
     }));
   }, { type, x, y });
 
-  // Edge swipe at live view (nothing newer than current).
+  // Edge swipe at empty live view (nothing newer than current).
   await fire('pointerdown', startX);
   await fire('pointermove', startX - 120);
   await fire('pointerup', startX - 120);
   await page.waitForTimeout(320);
   expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
   await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+  expect(await dotsState(page)).toMatchObject({ active: 2, label: 'Current list, 3 of 3' });
 
   // Go to oldest run, then swipe further back past it.
-  await page.locator('#history-prev').click();
-  await page.locator('#history-prev').click();
-  await expect(page.locator('#history-prev')).toBeDisabled();
+  await swipe(page, 1);
+  await swipe(page, 1);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 3' });
   const cornerBefore = await page.locator('#corner-toggle').boundingBox();
   await fire('pointerdown', startX);
   await fire('pointermove', startX + 120);
@@ -308,6 +338,7 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
   expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
   await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
   await expect(page.locator('#list-label')).toContainText('Past list');
+  expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 3' });
   const cornerAfter = await page.locator('#corner-toggle').boundingBox();
   expect(cornerAfter).toEqual(cornerBefore);
   expect(errors).toEqual([]);
@@ -315,7 +346,7 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
 
 test('swiping left pulls to reveal a primed new-list button and archives on release', async ({ page }) => {
   await page.locator('#input').fill('pending task - 5');
-  await expect(page.locator('#history-nav')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeHidden();
   const box = await page.locator('#list-body').boundingBox();
   const y = box.y + 40;
   const startX = box.x + box.width / 2;
@@ -408,8 +439,8 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
   await expect(page.locator('#input')).toHaveValue('');
   await expect(page.locator('#list-label')).toHaveText('Now do this');
-  await expect(page.locator('#history-nav')).toBeVisible();
-  await expect(page.locator('#history-prev')).toBeEnabled();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 2, active: 1, label: 'Current list, 2 of 2' });
   const history = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')));
   expect(history.runs).toHaveLength(1);
   expect(history.runs[0].draft).toBe('pending task - 5');
@@ -424,6 +455,7 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs)).toHaveLength(1);
   expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
   await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
+  expect(await dotsState(page)).toMatchObject({ count: 2, active: 1, label: 'Current list, 2 of 2' });
 
   // Swipe right from the new live list reveals the archived list.
   await fire('pointerdown', startX);
@@ -433,12 +465,13 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#input')).toHaveValue('pending task - 5');
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+  expect(await dotsState(page)).toMatchObject({ count: 2, active: 0, label: 'Past list, 1 of 2' });
 });
 
-test('deep history shows fast-forward only when moving forward and animates past every card', async ({ page }) => {
+test('dot visualizer windows many runs and animates with swipe progress', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
-    const runs = Array.from({ length: 5 }, (_, i) => ({
+    const runs = Array.from({ length: 10 }, (_, i) => ({
       id: `run-${i}`,
       startedAt: now - 10000 + i,
       endedAt: now - 9000 + i,
@@ -454,6 +487,27 @@ test('deep history shows fast-forward only when moving forward and animates past
   });
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#history-nav, #history-prev, #history-next, #history-jump')).toHaveCount(0);
+  await expect(page.locator('#history-dots')).toBeVisible();
+  const initial = await dotsState(page);
+  expect(initial).toMatchObject({ count: 11, visible: 7, active: 10, track: -4, label: 'Current list, 11 of 11' });
+
+  const placement = await page.evaluate(() => {
+    const dots = document.getElementById('history-dots').getBoundingClientRect();
+    const editor = document.getElementById('editor').getBoundingClientRect();
+    const summary = document.querySelector('.summary').getBoundingClientRect();
+    return {
+      dotsCenterX: dots.left + dots.width / 2,
+      editorCenterX: editor.left + editor.width / 2,
+      dotsCenterY: dots.top + dots.height / 2,
+      gapTop: dots.top + dots.height / 2 - editor.bottom,
+      gapBottom: summary.top - (dots.top + dots.height / 2),
+    };
+  });
+  expect(Math.abs(placement.dotsCenterX - placement.editorCenterX)).toBeLessThan(0.5);
+  expect(placement.gapTop).toBeGreaterThan(0);
+  expect(Math.abs(placement.gapTop - placement.gapBottom)).toBeLessThan(0.5);
+
   const box = await page.locator('#list-body').boundingBox();
   const y = box.y + 40;
   const startX = box.x + box.width / 2;
@@ -465,71 +519,31 @@ test('deep history shows fast-forward only when moving forward and animates past
     }));
   }, { type, x, y });
 
-  await expect(page.locator('#history-jump')).toBeHidden();
-  await page.locator('#history-prev').click();
-  await page.locator('#history-prev').click();
-  await expect(page.locator('#history-jump')).toBeHidden();
-  await page.locator('#history-prev').click();
-  await expect(page.locator('#history-jump')).toBeHidden();
-
-  // Swiping backward (right, older) keeps fast-forward hidden.
   await fire('pointerdown', startX);
-  await fire('pointermove', startX + dx);
-  await expect(page.locator('.swipe-clone')).toHaveCount(1);
-  await expect(page.locator('#history-jump')).toBeHidden();
-  await fire('pointerup', startX + dx);
+  await fire('pointermove', startX + Math.round(dx * 0.6));
+  await expect.poll(async () => (await dotsState(page)).active).toBeLessThan(10);
+  const dragging = await dotsState(page);
+  expect(dragging.active).toBeGreaterThan(9);
+  expect(dragging.animating).toBe(false);
+  await fire('pointerup', startX + Math.round(dx * 0.6));
+  expect((await dotsState(page)).animating).toBe(true);
   await page.waitForTimeout(500);
-  await expect(page.locator('#list-label')).toContainText('Past list');
-  await expect(page.locator('#history-jump')).toBeHidden();
+  expect(await dotsState(page)).toMatchObject({ count: 11, visible: 7, active: 9, track: -4, animating: false, label: 'Past list, 10 of 11' });
 
-  // Swiping forward (left, newer) reveals fast-forward and keeps it visible after settling.
-  await fire('pointerdown', startX);
-  await fire('pointermove', startX - dx);
-  await expect(page.locator('#history-jump')).toBeVisible();
-  await expect(page.locator('#history-jump')).toHaveCSS('animation-name', 'history-jump-in');
-  await fire('pointerup', startX - dx);
-  await page.waitForTimeout(500);
-  await expect(page.locator('#history-jump')).toBeVisible();
-
-  // Swiping backward again hides it immediately and after settling.
-  await fire('pointerdown', startX);
-  await fire('pointermove', startX + dx);
-  await expect(page.locator('#history-jump')).toBeHidden();
-  await fire('pointerup', startX + dx);
-  await page.waitForTimeout(500);
-  await expect(page.locator('#history-jump')).toBeHidden();
-
-  // Forward swipe back to depth 3, then fast-forward animates through every intermediate card.
-  await fire('pointerdown', startX);
-  await fire('pointermove', startX - dx);
-  await fire('pointerup', startX - dx);
-  await page.waitForTimeout(500);
-  await expect(page.locator('#history-jump')).toBeVisible();
-  await page.evaluate(() => {
-    window.__ff = { clones: 0, values: [] };
-    const list = document.getElementById('list');
-    new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes) {
-          if (node.nodeType === 1 && node.classList.contains('swipe-clone')) {
-            window.__ff.clones += 1;
-            window.__ff.values.push(document.getElementById('input').value);
-          }
-        }
-      }
-    }).observe(list, { childList: true });
+  await swipe(page, 1);
+  await swipe(page, 1);
+  await swipe(page, 1);
+  const centered = await dotsState(page);
+  expect(centered).toMatchObject({ count: 11, visible: 7, active: 6, track: -3, label: 'Past list, 7 of 11' });
+  const pillPlacement = await page.evaluate(() => {
+    const win = document.querySelector('.history-dots-window').getBoundingClientRect();
+    const pill = document.querySelector('.history-dots-pill').getBoundingClientRect();
+    return { windowCenter: win.left + win.width / 2, pillCenter: pill.left + pill.width / 2 };
   });
-  await page.locator('#history-jump').click();
-  await expect(page.locator('#list-label')).toHaveText('Now do this');
-  await expect(page.locator('#history-jump')).toBeHidden();
-  await expect(page.locator('.swipe-clone')).toHaveCount(0);
-  await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
-  const ff = await page.evaluate(() => window.__ff);
-  expect(ff.clones).toBe(3);
-  expect(ff.values).toEqual(['old task 4', 'old task 5', '']);
-  await page.waitForTimeout(220);
-  await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
-  await expect(page.locator('#history-nav')).not.toHaveAttribute('style', /opacity/);
+  expect(Math.abs(pillPlacement.windowCenter - pillPlacement.pillCenter)).toBeLessThan(0.5);
+
+  await swipe(page, -1);
+  expect(await dotsState(page)).toMatchObject({ active: 7, track: -4, label: 'Past list, 8 of 11' });
 });
 
 test('history survives reload, and malformed history falls back safely', async ({ page }) => {
@@ -540,8 +554,8 @@ test('history survives reload, and malformed history falls back safely', async (
   await page.reload();
   await expect(page.locator('#finished')).toHaveClass(/active/);
   await page.locator('#finished-edit').click();
-  await expect(page.locator('#history-prev')).toBeEnabled();
-  await page.locator('#history-prev').click();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  await swipe(page, 1);
   await expect(page.locator('#input')).toHaveValue(/\[x\] persist - 1/);
 
   await page.evaluate(() => {
@@ -550,5 +564,5 @@ test('history survives reload, and malformed history falls back safely', async (
   });
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  await expect(page.locator('#history-nav')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeHidden();
 });

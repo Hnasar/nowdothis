@@ -2,9 +2,9 @@
 
 ## Summary
 
-A local-only history of past list runs, browsed directly in the editor with **back/forward arrows** above the edit window. Every run keeps its list text, completion marks, planned/actual durations, and completion times. History never leaves the device.
+A local-only history of past list runs, browsed directly in the editor with a swipe carousel and an Instagram/iOS-style dot visualizer under the edit box. Every run keeps its list text, completion marks, planned/actual durations, and completion times. History never leaves the device.
 
-The arrows should feel like browser history: the live list is the “current page”; **←** steps to the previous run, **→** steps back toward the live list.
+The live list is the rightmost “current page”; older runs sit to its left.
 
 ## Goals
 
@@ -22,27 +22,26 @@ The arrows should feel like browser history: the live list is the “current pag
 
 ## Navigation placement & controls
 
-On the edit screen, the header row above the editor becomes:
+On the edit screen, the header row keeps the label and the dot visualizer sits centered in the gap under the editor:
 
 ```
-Now do this                         [ ← ] [ → ]
+Now do this
 ┌──────────────────────────────────────────────┐
 │ 2pm                                          │
 │ Merge pherrit                          ...   │
 └──────────────────────────────────────────────┘
+                 ●  ━━  ○  ○
 ```
 
-- Left: existing `NOW DO THIS` label.
-- Top-right, aligned with the label row: two compact circular icon buttons, **←** and **→**, using the same `2rem` circle + `var(--border-default)` border language as `?` / `...`.
-- Arrows are always rendered (reserving space, preventing layout shifts); each is disabled (`disabled` + reduced opacity) when there is no target:
-  - Live view: **→** disabled; **←** enabled only if at least one past run exists.
-  - Oldest history run: **←** disabled; **→** enabled.
-- Accessible labels: `Previous list` / `Next list`; add `title` tooltips.
+- Existing `NOW DO THIS` label stays top-left; there are no arrow buttons.
+- Dot visualizer: one page per list run plus the live list; active page is an elongated pill, inactive pages are small dim dots.
+- Hidden when there is only the live page (no history); up to 7 dots are shown in a sliding window centered around the active page for deep history.
+- The active pill follows swipe progress continuously between pages and animates to its settled page on commit/cancel.
+- Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`); it is visual-only and does not intercept gestures.
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
   - Neighbor view follows the finger, snaps to the next view past ~25% width or on a fling, and otherwise springs back; edge swipes rubber-band and snap back.
   - At the live list, swiping left pulls against increasing friction to reveal a new-list button; crossing the threshold primes it, backing off unprimes it, and releasing while primed animates to a fresh empty list while archiving the previous list (empty live list is a no-op).
-  - After moving forward toward the live list from at least 3 runs back, a fast-forward button appears above **→**; navigating backward hides it. Tapping it animates a rapid carousel swipe through every intermediate run back to the live list.
   - Vertical scrolling/text editing gestures are not hijacked (horizontal intent only, interactive controls excluded).
 - Optional keyboard shortcut on the list screen: `Alt+←` / `Alt+→` when not typing in a text field.
 - Remove the tray **history** action and the standalone history modal from the earlier draft. History lives in the editor itself.
@@ -56,7 +55,7 @@ Now do this                         [ ← ] [ → ]
 
 ### Past run view (position ≥ 1)
 
-- Tapping **←** replaces the editor contents with that past run's snapshot; tapping **→** walks back to newer runs and finally the live view.
+- Swiping right reveals that past run's snapshot; swiping left walks back to newer runs and finally the live view.
 - The live draft is never lost or overwritten while browsing history. Returning to live restores the current textarea/state exactly.
 - The editor is **read-only** in history view:
   - Textarea is `readonly`, cannot be edited; focus/caret not required.
@@ -71,7 +70,7 @@ Now do this                         [ ← ] [ → ]
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
     - Two lines: `planned 1h20m` then `actual 1h12m`
   - `start` is replaced by two circular icon buttons: **reuse** (loads the past run's tasks as a fresh pending live list) and **delete** (removes the run; shows a temporary **undo** button for ~4s).
-  - `clear` hidden; `?` help button remains. Back to live is via **→** arrows or `Esc`.
+  - `clear` hidden; `?` help button remains. Back to live is via swiping left (forward) or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.
 - `Esc` in past-run view:
   1. closes any open tray/popover/details first (existing behavior),
@@ -88,7 +87,7 @@ Now do this                         [ ← ] [ → ]
 - A run with at least one completed task is saved as a snapshot:
   - Finished runs are marked completed.
   - Partially completed runs are kept and marked partial.
-- **Important:** the live, actively running list is never in history yet. Only ended runs appear behind **←**.
+- **Important:** the live, actively running list is never in history yet. Only ended runs appear as dots to the left of the live page.
 - Completing a task does not create a separate history entry mid-run; undo/redo within a run affects only the live state.
 - Restarting a finished list archives the finished run, then starts a fresh live run with the same tasks.
 - Editing a past run is not allowed; editing the live list only affects the live run.
@@ -136,7 +135,7 @@ Key: `nowdothis.history.v1` in `localStorage` (text-only, small).
 - `expectedMinutes` sums planned durations; `actualSeconds` sums actual completed durations.
 - Retention: cap at **100 runs / 500 completed tasks** (whichever comes first) and 365 days; prune oldest on write. Target < 150 KB.
 - Schema validation on load: drop malformed runs/fields, ignore unknown versions; existing installs start empty (no backfill).
-- Storage ordering: chronological oldest → newest; live view is implicit position 0 after the newest run. **←** decrements position into older runs.
+- Storage ordering: chronological oldest → newest; live view is the rightmost page after the newest run. Swiping right moves to older runs; swiping left moves forward toward live.
 
 ## Clear history
 
@@ -151,30 +150,30 @@ Key: `nowdothis.history.v1` in `localStorage` (text-only, small).
 
 ## Accessibility & responsive behavior
 
-- Arrows are real `<button type="button">` elements with `aria-label`, disabled state, and visible focus rings.
-- Arrow row does not push the editor down or change layout between live/history views.
+- Dot visualizer is a visual `role="img"` indicator with an `aria-label` describing the current page; it does not steal focus or intercept touches.
+- Dots sit in the existing gap between editor and summary row without shifting editor/action layout.
 - Context label uses `aria-live="polite"` so screen readers announce entering/leaving history.
 - Past view `readonly` textarea preserves selectable/inspectable text; no accidental keyboard edits.
-- Mobile: arrows remain in the top-right of the header row; hit targets at least 2rem (ideally 44px hit area via padding), no horizontal overflow at 320px.
-- Reduced-motion users see instant view changes (no slide animation); optional subtle fade allowed otherwise.
+- Mobile: dots stay centered under the editor with no horizontal overflow at 320px.
+- Reduced-motion users see instant view changes (no slide/dot animation); optional subtle fade allowed otherwise.
 
 ## Test plan
 
 Add Playwright e2e tests:
 
-1. Complete a list → restart → list started again: `←` enabled, opens past run; `→` returns live; arrows disable correctly at bounds.
+1. Complete a list → restart → list started again: dots are visible, swiping right opens the past run, swiping left returns live, and bounds snap back cleanly.
 2. Browsing history preserves live draft edits; returning to live restores textarea contents, summary, and `start`.
 3. Past view shows context label, stats (planned/actual or partial `x of y`), readonly editor, hides clear/start, and `current`/Esc returns live.
 4. `Esc` in past view returns live without entering focus; `Esc` on live still enters focus.
 5. Partial run: complete one task, clear list → history shows partial run with pending task unmarked and correct stats.
 6. Undo from finished screen rolls back the archived run; zero-completion runs never appear.
 7. Reload persistence: history survives reload; malformed `localStorage` history falls back safely.
-8. Settings clear history: confirm empties history, disables arrows, hides past view, and leaves live list intact.
+8. Settings clear history: confirm empties history, hides the dot visualizer, hides past view, and leaves live list intact.
 9. Privacy: share link generation and feedback submission payloads do not contain history drafts.
-10. Mobile viewport: arrows fit header row, past view doesn't horizontally scroll, text/time labels stay in bounds, wrap arrows still work.
+10. Mobile viewport: dots stay centered under the editor, past view doesn't horizontally scroll, text/time labels stay in bounds, wrap arrows still work.
 
 ## Open questions
 
 1. **Reuse past list**: implemented in past view; removes completed markers and `took` actual-time suffixes, replaces the current live list after confirmation when non-empty.
-2. Partial runs appear in arrows history with the same compact planned/actual summary.
+2. Partial runs appear in history dots with the same compact planned/actual summary.
 3. Should undo from finished screen always remove the last archived run, or only within a short undo window? (Recommended: finished-screen `undo` removes the just-archived snapshot until the user leaves/mutates it.)
