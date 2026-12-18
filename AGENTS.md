@@ -1,0 +1,16 @@
+# Agent instructions for nowdothis
+
+## Tests
+
+- Run `npm test` after changes (Worker `node:test` + Playwright web suite).
+- CI runs `npm test` before deploying GitHub Pages and the Cloudflare Worker.
+
+## UI invariants
+
+This is a static HTML/CSS/JS app with no build step. Avoid one-off per-ID layout overrides that let symmetric spacing and shared component sizing drift.
+
+- **Use shared tokens and classes.** Spacing/typography tokens live in `:root` (and are overridden once at the mobile breakpoint). Action buttons must use `.action-main` or `.action-side`; top/bottom editor labels use `.eyebrow` and `--edit-gap`. Do not add new per-ID `height`, `margin`, `padding`, `font-size`, or `line-height` rules for standard action buttons or eyebrow text.
+- **Keep invariants encoded.** Examples currently enforced: top and bottom eyebrow text are equidistant from the editor (`--edit-gap` + flex alignment), and all main/side buttons share the same rendered height across list/focus/wait/finished screens.
+- **Test geometry, not just appearance.** When changing spacing, typography, or button sizing, update/extend `tests/web/ui-invariants.spec.js` with bounding-box assertions for both desktop and mobile viewports rather than relying only on screenshots or visual inspection.
+- **Avoid JS/CSS duplication.** If JS needs layout geometry, derive from CSS variables or measure the DOM; do not hardcode duplicate pixel sizes in both places.
+- Prefer flex/grid `gap` and shared component classes over adding compensating margins or per-element overrides.

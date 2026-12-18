@@ -1,0 +1,89 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#list')).toHaveClass(/active/);
+});
+
+test('text above and below the editor are equally spaced and share typography', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
+    await page.locator('#input').fill('one task - 10\ntwo task - 20');
+    const metrics = await page.evaluate(() => {
+      const box = (selector) => {
+        const r = document.querySelector(selector).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, height: r.height };
+      };
+      const style = (selector) => {
+        const s = getComputedStyle(document.querySelector(selector));
+        return {
+          fontSize: s.fontSize,
+          lineHeight: s.lineHeight,
+          letterSpacing: s.letterSpacing,
+          textTransform: s.textTransform,
+        };
+      };
+      return {
+        label: box('.list-head .label'),
+        editor: box('#editor'),
+        summary: box('.summary'),
+        labelStyle: style('.list-head .label'),
+        summaryStyle: style('.summary'),
+      };
+    });
+    const above = metrics.editor.top - metrics.label.bottom;
+    const below = metrics.summary.top - metrics.editor.bottom;
+    expect(Math.abs(above - below)).toBeLessThan(0.5);
+    expect(metrics.labelStyle).toEqual(metrics.summaryStyle);
+  }
+});
+
+test('main and side action button heights match across all screens', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.locator('#list')).toHaveClass(/active/);
+
+    await page.locator('#input').fill('task - 1');
+    const mainHeight = await page.locator('#ready').evaluate((el) => el.getBoundingClientRect().height);
+
+    await page.locator('#ready').click();
+    await expect(page.locator('#focus')).toHaveClass(/active/);
+    const doneHeight = await page.locator('#done').evaluate((el) => el.getBoundingClientRect().height);
+    const sideHeight = await page.locator('#edit-focus').evaluate((el) => el.getBoundingClientRect().height);
+    expect(doneHeight).toBe(mainHeight);
+
+    await page.locator('#done').click();
+    await expect(page.locator('#finished')).toHaveClass(/active/);
+    const finishedMain = await page.locator('#finished-edit').evaluate((el) => el.getBoundingClientRect().height);
+    const finishedUndo = await page.locator('#finished-undo').evaluate((el) => el.getBoundingClientRect().height);
+    const finishedRestart = await page.locator('#finished-restart').evaluate((el) => el.getBoundingClientRect().height);
+    expect(finishedMain).toBe(mainHeight);
+    expect(finishedUndo).toBe(sideHeight);
+    expect(finishedRestart).toBe(sideHeight);
+
+    await page.locator('#finished-edit').click();
+    const clearHeight = await page.locator('#clear').evaluate((el) => el.getBoundingClientRect().height);
+    expect(clearHeight).toBe(sideHeight);
+
+    const now = new Date();
+    const future = new Date(now.getTime() + 5 * 60 * 1000);
+    const h24 = future.getHours();
+    const mins = String(future.getMinutes()).padStart(2, '0');
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const ap = h24 >= 12 ? 'pm' : 'am';
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.locator('#input').fill(`${h12}:${mins}${ap}: future - 1`);
+    await page.locator('#ready').click();
+    await expect(page.locator('#wait-actions')).toBeVisible();
+    await page.waitForTimeout(400);
+    const waitMain = await page.locator('#wait-now').evaluate((el) => el.getBoundingClientRect().height);
+    const waitSide = await page.locator('#wait-edit').evaluate((el) => el.getBoundingClientRect().height);
+    const peek = await page.locator('#wait-peek').evaluate((el) => el.getBoundingClientRect().height);
+    expect(waitMain).toBe(mainHeight);
+    expect(waitSide).toBe(sideHeight);
+    expect(peek).toBe(sideHeight);
+  }
+});

@@ -34,6 +34,7 @@
     --action-main-height: 2.9rem;
     --action-main-padding-x: 2.4rem;
     --action-main-font: clamp(1rem, 2vw, 1.25rem);
+    --edit-gap: 1rem;
     --relax-accent: #f7c948;
     color-scheme: dark;
   }
@@ -120,13 +121,16 @@
   section.active.focus { flex: 1; justify-content: center; }
 
   /* ---- List mode ---- */
-  .label {
-    font-size: 0.8rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
+  .eyebrow {
     color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .label {
     align-self: flex-start;
-    margin: 0 0 1rem;
+    margin: 0 0 var(--edit-gap);
     width: 100%;
   }
   .list-head {
@@ -135,14 +139,14 @@
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
-    margin-bottom: 1rem;
+    margin: 0 0 var(--edit-gap);
   }
   .list-head .label {
     flex: 1;
     min-width: 0;
     width: auto;
     margin: 0;
-    align-self: center;
+    align-self: flex-end;
   }
   .history-nav {
     display: flex;
@@ -200,16 +204,6 @@
   }
   .list-body.swiping { will-change: transform; }
   .history-action svg { display: block; pointer-events: none; }
-  #history-undo {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-side-height);
-    padding: 0 var(--action-side-padding-x);
-    font-size: var(--action-side-font);
-    line-height: 1;
-    white-space: nowrap;
-  }
   .editor {
     --ta-pad: 1.25rem;
     --ta-pad-right: 10.5rem;
@@ -316,43 +310,21 @@
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
-    margin-top: 0.65rem;
+    margin: var(--edit-gap) 0 0;
   }
   .summary {
     flex: 1;
     min-width: 0;
     margin: 0;
     text-align: left;
-    color: var(--muted);
-    font-size: 0.8rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     white-space: pre-line;
-    line-height: 1.5;
+    align-self: flex-start;
   }
   .meta-right {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     flex: none;
-  }
-  .ready-inline {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-main-height);
-    padding: 0 var(--action-main-padding-x);
-    font-size: var(--action-main-font);
-    line-height: 1;
-  }
-  #clear {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-side-height);
-    padding: 0 var(--action-side-padding-x);
-    font-size: var(--action-side-font);
-    line-height: 1;
   }
   .editor-meta .tools {
     flex: none;
@@ -372,6 +344,25 @@
   }
   button:focus-visible { outline: none; border-color: var(--border-strong); color: var(--fg); filter: brightness(1.15); }
   button.primary { font-weight: 600; }
+  .action-main,
+  .action-side {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .action-main {
+    height: var(--action-main-height);
+    padding: 0 var(--action-main-padding-x);
+    font-size: var(--action-main-font);
+  }
+  .action-side {
+    height: var(--action-side-height);
+    padding: 0 var(--action-side-padding-x);
+    font-size: var(--action-side-font);
+  }
 
   /* ---- Focus mode ---- */
   .focus {
@@ -471,14 +462,7 @@
     translate: 0 -50%;
   }
   .wait-peek {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: fit-content;
-    height: var(--action-side-height);
-    padding: 0 var(--action-side-padding-x);
-    font-size: var(--action-side-font);
-    line-height: 1;
     color: var(--muted);
   }
   .wait-peek:active { transform: scale(0.94); }
@@ -611,15 +595,6 @@
   #focus.quick #task { animation: quick-in 140ms ease; }
   #focus.quick #done { animation: press 140ms ease; }
   @keyframes quick-in { from { opacity: 0; transform: translateY(0.12em); } }
-  .done-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-main-height);
-    padding: 0 var(--action-main-padding-x);
-    font-size: var(--action-main-font);
-    line-height: 1;
-  }
 
   .meta {
     display: none !important;
@@ -775,20 +750,6 @@
     text-align: center;
   }
   .finished-actions { position: relative; display: flex; gap: 0.75rem; align-items: center; justify-content: center; }
-  .finished-actions button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-side-height);
-    padding: 0 var(--action-side-padding-x);
-    font-size: var(--action-side-font);
-    line-height: 1;
-  }
-  #finished-edit {
-    height: var(--action-main-height);
-    padding: 0 var(--action-main-padding-x);
-    font-size: var(--action-main-font);
-  }
   #finished-undo { position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #finished-restart { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #celebrate {
@@ -1065,35 +1026,9 @@
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-side-height);
-    padding: 0 var(--action-side-padding-x);
-    white-space: nowrap;
-    font-size: var(--action-side-font);
-    line-height: 1;
   }
   .undo-toast { right: calc(100% + 0.75rem); }
   .edit-focus { left: calc(100% + 0.75rem); border-color: var(--border-default); }
-  #wait-now {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-main-height);
-    padding: 0 var(--action-main-padding-x);
-    font-size: var(--action-main-font);
-    line-height: 1;
-  }
-  #wait-alarm, #wait-edit {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: var(--action-side-height);
-    padding: 0 var(--action-side-padding-x);
-    font-size: var(--action-side-font);
-    line-height: 1;
-  }
   .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
   @keyframes undo-in { from { opacity: 0; } }
 
@@ -1359,7 +1294,7 @@
 <main>
   <section id="list" aria-label="Task list">
     <div class="list-head">
-      <p class="label" id="list-label" aria-live="polite">Now do this</p>
+      <p class="label eyebrow" id="list-label" aria-live="polite">Now do this</p>
       <div class="history-nav" aria-label="List history">
         <button id="history-prev" type="button" aria-label="Previous list" title="Previous list" disabled>←</button>
         <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
@@ -1372,13 +1307,13 @@
         placeholder="One task per line…" aria-label="Tasks, one per line"></textarea>
     </div>
     <div class="editor-meta">
-      <p class="summary" id="count"></p>
+      <p class="summary eyebrow" id="count"></p>
       <div class="meta-right">
-        <button id="clear" type="button" hidden>clear</button>
-        <button id="history-undo" type="button" hidden>undo</button>
+        <button id="clear" class="action-side" type="button" hidden>clear</button>
+        <button id="history-undo" class="action-side" type="button" hidden>undo</button>
         <button id="history-reuse" class="history-action" type="button" aria-label="Reuse list" title="Reuse list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
         <button id="history-delete" class="history-action" type="button" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
-        <button id="ready" class="primary ready-inline" type="button">start</button>
+        <button id="ready" class="primary action-main" type="button">start</button>
         <div class="tools">
           <details class="tool">
             <summary aria-label="Help" title="Help">?</summary>
@@ -1407,19 +1342,19 @@
       <div id="wait-label" class="wait-eyebrow" hidden>Relax until the next task</div>
       <h1 id="wait-countdown" class="wait-countdown" role="timer" aria-live="off" hidden>00:00</h1>
       <div class="wait-reveal" id="wait-reveal" hidden>
-        <button id="wait-peek" class="wait-peek" type="button" hidden>peek</button>
+        <button id="wait-peek" class="wait-peek action-side" type="button" hidden>peek</button>
         <button id="wait-next" class="wait-next" type="button" hidden></button>
       </div>
     </div>
     <div class="focus-actions" id="focus-actions">
-      <button id="undo-toast" class="undo-toast" type="button" hidden>undo</button>
-      <button id="done" class="done-btn" type="button">done</button>
-      <button id="edit-focus" class="edit-focus" type="button">edit</button>
+      <button id="undo-toast" class="undo-toast action-side" type="button" hidden>undo</button>
+      <button id="done" class="action-main" type="button">done</button>
+      <button id="edit-focus" class="edit-focus action-side" type="button">edit</button>
     </div>
     <div class="focus-actions wait-actions" id="wait-actions" hidden>
-      <button id="wait-alarm" type="button" role="switch" aria-checked="false" aria-label="Notify when the next task starts" title="Notify when the next task starts"><span class="bell" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span class="switch" aria-hidden="true"></span></button>
-      <button id="wait-now" type="button">start now</button>
-      <button id="wait-edit" type="button">edit</button>
+      <button id="wait-alarm" class="action-side" type="button" role="switch" aria-checked="false" aria-label="Notify when the next task starts" title="Notify when the next task starts"><span class="bell" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span class="switch" aria-hidden="true"></span></button>
+      <button id="wait-now" class="action-main" type="button">start now</button>
+      <button id="wait-edit" class="action-side" type="button">edit</button>
     </div>
   </section>
 
@@ -1429,9 +1364,9 @@
       <div class="finished-stats" id="finished-stats" hidden></div>
     </div>
     <div class="finished-actions focus-actions">
-      <button id="finished-undo" type="button">undo</button>
-      <button id="finished-edit" type="button">edit</button>
-      <button id="finished-restart" type="button">restart</button>
+      <button id="finished-undo" class="action-side" type="button">undo</button>
+      <button id="finished-edit" class="action-main" type="button">edit</button>
+      <button id="finished-restart" class="action-side" type="button">restart</button>
     </div>
   </section>
 </main>
