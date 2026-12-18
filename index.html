@@ -4112,7 +4112,11 @@
     beginFocusTask(task, 0, reverse);
   }
 
+  let taskFitKey = '';
   function fitTaskFont() {
+    const key = `${els.taskText.textContent}|${els.taskSlot.clientWidth}x${els.taskSlot.clientHeight}`;
+    if (key === taskFitKey) return;
+    taskFitKey = key;
     els.task.style.fontSize = '';
     let size = parseFloat(getComputedStyle(els.task).fontSize);
     let guard = 0;
@@ -4222,9 +4226,14 @@
     showUndoToast('wait');
   });
   updateAlarmButton();
+  let resizeTimer = 0;
   window.addEventListener('resize', () => {
-    if (els.focus.classList.contains('active')) fitTaskFont();
-    if (els.list.classList.contains('active')) updateShadows();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = 0;
+      if (els.focus.classList.contains('active')) fitTaskFont();
+      if (els.list.classList.contains('active')) updateShadows();
+    }, 250);
   });
 
   els.ready.addEventListener('click', () => {

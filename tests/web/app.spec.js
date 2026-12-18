@@ -70,6 +70,22 @@ test('edit then start preserves elapsed task time', async ({ page }) => {
   expect(toSeconds(after)).toBeGreaterThanOrEqual(toSeconds(before));
 });
 
+test('rapid resize events are debounced before refitting task text', async ({ page }) => {
+  await page.locator('#input').fill('a very long task that needs to wrap across multiple lines on the focus screen for fitting');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  const before = await page.locator('#task').evaluate((el) => getComputedStyle(el).fontSize);
+  await page.evaluate(() => {
+    document.getElementById('task-slot').style.height = '3rem';
+    for (let i = 0; i < 8; i += 1) window.dispatchEvent(new Event('resize'));
+  });
+  const during = await page.locator('#task').evaluate((el) => getComputedStyle(el).fontSize);
+  expect(during).toBe(before);
+  await page.waitForTimeout(300);
+  const after = await page.locator('#task').evaluate((el) => getComputedStyle(el).fontSize);
+  expect(parseFloat(after)).toBeLessThan(parseFloat(before));
+});
+
 test('wait screen hides next task behind peek and start now has undo', async ({ page }) => {
   const future = new Date(Date.now() + 5 * 60 * 1000);
   const h = future.getHours();
