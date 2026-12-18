@@ -175,6 +175,26 @@
     gap: 0.75rem;
     flex: none;
   }
+  .history-next-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #history-jump {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    font-size: 0.8rem;
+    letter-spacing: -0.04em;
+  }
+  #history-jump:not([hidden]) {
+    animation: history-jump-in 240ms cubic-bezier(.22,.8,.28,1);
+  }
+  @keyframes history-jump-in {
+    from { opacity: 0; transform: translateY(0.75rem) scale(0.85); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
   .history-nav button,
   .history-action {
     display: inline-flex;
@@ -922,7 +942,7 @@
     #focus #task, #task .strike, #focus #done,
     #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
-    .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing .bell svg { animation: none !important; }
+    .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing .bell svg, #history-jump { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1343,7 +1363,10 @@
       <p class="label eyebrow" id="list-label" aria-live="polite">Now do this</p>
       <div class="history-nav" id="history-nav" aria-label="List history" hidden>
         <button id="history-prev" type="button" aria-label="Previous list" title="Previous list" disabled>←</button>
-        <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
+        <div class="history-next-wrap">
+          <button id="history-jump" type="button" aria-label="Go to current list" title="Go to current list" hidden>&gt;&gt;</button>
+          <button id="history-next" type="button" aria-label="Next list" title="Next list" disabled>→</button>
+        </div>
       </div>
     </div>
     <div class="list-body" id="list-body">
@@ -1494,7 +1517,7 @@
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
-    listBody: $('list-body'), listLabel: $('list-label'), historyNav: $('history-nav'), historyPrev: $('history-prev'), historyNext: $('history-next'),
+    listBody: $('list-body'), listLabel: $('list-label'), historyNav: $('history-nav'), historyPrev: $('history-prev'), historyNext: $('history-next'), historyJump: $('history-jump'),
     historyUndo: $('history-undo'), historyReuse: $('history-reuse'), historyDelete: $('history-delete'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
@@ -3381,6 +3404,7 @@
     els.historyNav.hidden = !hasHistory;
     els.historyPrev.disabled = !hasHistory || historyPos >= runs.length;
     els.historyNext.disabled = !hasHistory || historyPos <= 0;
+    els.historyJump.hidden = !hasHistory || historyPos < 3;
     els.clearHistory.hidden = !hasHistory;
   }
 
@@ -4546,12 +4570,14 @@
       label: els.listLabel.textContent,
       prev: els.historyPrev.disabled,
       next: els.historyNext.disabled,
+      jumpHidden: els.historyJump.hidden,
     };
   }
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
     els.historyPrev.disabled = header.prev;
     els.historyNext.disabled = header.next;
+    els.historyJump.hidden = header.jumpHidden;
   }
   function startSwipeCandidate(e) {
     if (swipeState || swipeCandidate) return;
@@ -4855,6 +4881,10 @@
   els.historyNext.addEventListener('click', () => {
     if (!els.list.classList.contains('active')) return;
     if (historyPos > 0) setHistoryPos(historyPos - 1);
+  });
+  els.historyJump.addEventListener('click', () => {
+    if (!els.list.classList.contains('active')) return;
+    if (historyPos > 0) setHistoryPos(0);
   });
   els.historyReuse.addEventListener('click', () => {
     if (historyPos <= 0) return;

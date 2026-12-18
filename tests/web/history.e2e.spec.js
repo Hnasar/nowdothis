@@ -254,6 +254,38 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
 });
 
+test('deep history shows an animated jump-to-current button', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = Array.from({ length: 4 }, (_, i) => ({
+      id: `run-${i}`,
+      startedAt: now - 10000 + i,
+      endedAt: now - 9000 + i,
+      completed: true,
+      draft: `old task ${i + 1}`,
+      totalTasks: 1,
+      completedTasks: 1,
+      expectedMinutes: 1,
+      actualSeconds: 60,
+      tasks: [{ text: `old task ${i + 1}`, minutes: 1, done: true, actualSeconds: 60, completedAt: now - 9000 + i, resets: 0 }],
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#history-jump')).toBeHidden();
+  await page.locator('#history-prev').click();
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#history-jump')).toBeHidden();
+  await page.locator('#history-prev').click();
+  await expect(page.locator('#history-jump')).toBeVisible();
+  await expect(page.locator('#history-jump')).toHaveCSS('animation-name', 'history-jump-in');
+  await page.locator('#history-jump').click();
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#history-jump')).toBeHidden();
+  await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
+});
+
 test('history survives reload, and malformed history falls back safely', async ({ page }) => {
   await page.locator('#input').fill('persist - 1');
   await page.locator('#ready').click();
