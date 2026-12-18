@@ -313,6 +313,52 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('swiping left from a non-empty live list starts a new archived list', async ({ page }) => {
+  await page.locator('#input').fill('pending task - 5');
+  await expect(page.locator('#history-nav')).toBeHidden();
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - dx);
+  await fire('pointerup', startX - dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#input')).toHaveValue('');
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#history-nav')).toBeVisible();
+  await expect(page.locator('#history-prev')).toBeEnabled();
+  const history = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')));
+  expect(history.runs).toHaveLength(1);
+  expect(history.runs[0].draft).toBe('pending task - 5');
+  expect(history.runs[0].completed).toBe(false);
+
+  // Empty live list: swipe left is a no-op.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - dx);
+  await fire('pointerup', startX - dx);
+  await page.waitForTimeout(350);
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs)).toHaveLength(1);
+  expect(await page.evaluate(() => document.getElementById('list-body').style.transform)).toBe('');
+
+  // Swipe right from the new live list reveals the archived list.
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + dx);
+  await fire('pointerup', startX + dx);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#input')).toHaveValue('pending task - 5');
+  await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+});
+
 test('deep history shows an animated jump-to-current button', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();

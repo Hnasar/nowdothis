@@ -41,6 +41,7 @@ Now do this                         [ ← ] [ → ]
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
   - Neighbor view follows the finger, snaps to the next view past ~25% width or on a fling, and otherwise springs back; edge swipes rubber-band and snap back.
+  - At the live list, swiping left opens a new empty list on the right and archives the previous list if it has content (empty live list is a no-op).
   - Vertical scrolling/text editing gestures are not hijacked (horizontal intent only, interactive controls excluded).
 - Optional keyboard shortcut on the list screen: `Alt+←` / `Alt+→` when not typing in a text field.
 - Remove the tray **history** action and the standalone history modal from the earlier draft. History lives in the editor itself.

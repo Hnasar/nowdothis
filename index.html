@@ -3478,10 +3478,14 @@
     };
   }
 
-  function archiveCurrentRun(completed) {
-    if (!state.runId || !state.tasks.length || state.runArchived) return null;
+  function archiveCurrentRun(completed, force = false) {
+    if (!state.tasks.length || state.runArchived) return null;
+    if (!state.runId) {
+      state.runId = newId();
+      state.runStartedAt = Date.now();
+    }
     const completedTasks = state.tasks.filter((t) => t.done).length;
-    if (!completedTasks) return null;
+    if (!completedTasks && !force) return null;
     const store = loadHistoryStore();
     if (store.runs.some((run) => run.id === state.runId)) {
       state.runArchived = true;
@@ -4596,6 +4600,7 @@
       prev: els.historyPrev.disabled,
       next: els.historyNext.disabled,
       jumpHidden: els.historyJump.hidden,
+      navHidden: els.historyNav.hidden,
     };
   }
   function restoreHeader(header) {
@@ -4603,6 +4608,7 @@
     els.historyPrev.disabled = header.prev;
     els.historyNext.disabled = header.next;
     els.historyJump.hidden = header.jumpHidden;
+    els.historyNav.hidden = header.navHidden;
   }
   function startSwipeCandidate(e) {
     if (swipeState || swipeCandidate) return;
@@ -4631,7 +4637,10 @@
     const runs = loadHistoryStore().runs;
     const sourcePos = historyPos;
     const targetPos = sourcePos + dir;
-    const validTarget = targetPos >= 0 && targetPos <= runs.length;
+    const wantsNewList = sourcePos === 0 && dir < 0;
+    if (wantsNewList && !state.tasks.length && !els.input.value.trim()) return;
+    const newListTarget = wantsNewList;
+    const validTarget = newListTarget || (targetPos >= 0 && targetPos <= runs.length);
     const body = els.listBody;
     const rect = body.getBoundingClientRect();
     const width = Math.max(1, rect.width);
@@ -4659,6 +4668,8 @@
     const gap = Math.max(16, Math.min(28, width * 0.06));
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
+    const sourceStateSnapshot = newListTarget ? JSON.stringify(state) : null;
+    const sourceHistorySnapshot = newListTarget ? localStorage.getItem(HISTORY_KEY) : null;
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
@@ -4675,8 +4686,17 @@
     const cloneEditor = clone.querySelector('.editor');
     if (cloneEditor) cloneEditor.scrollTop = sourceScroll;
     els.list.appendChild(clone);
-    setHistoryPos(targetPos);
-    const targetHeader = snapshotHeader();
+    let targetHeader;
+    if (newListTarget) {
+      archiveCurrentRun(false, true);
+      state = { tasks: [], index: 0 };
+      save();
+      renderList();
+      targetHeader = snapshotHeader();
+    } else {
+      setHistoryPos(targetPos);
+      targetHeader = snapshotHeader();
+    }
     restoreHeader(sourceHeader);
     const labelClone = document.createElement('span');
     labelClone.className = `${els.listLabel.className} swipe-label-clone`;
@@ -4714,6 +4734,9 @@
       sourceScroll,
       sourceHeader,
       targetHeader,
+      newListTarget,
+      sourceStateSnapshot,
+      sourceHistorySnapshot,
       clone,
       labelClone,
       nav,
@@ -4844,8 +4867,17 @@
         body.style.transform = '';
         body.style.opacity = '';
         body.classList.remove('swiping');
-        setHistoryPos(s.sourcePos);
-        els.editor.scrollTop = s.sourceScroll;
+        if (s.newListTarget) {
+          if (s.sourceHistorySnapshot === null) localStorage.removeItem(HISTORY_KEY);
+          else localStorage.setItem(HISTORY_KEY, s.sourceHistorySnapshot);
+          state = JSON.parse(s.sourceStateSnapshot);
+          save();
+          renderList();
+          els.editor.scrollTop = s.sourceScroll;
+        } else {
+          setHistoryPos(s.sourcePos);
+          els.editor.scrollTop = s.sourceScroll;
+        }
         s.clone.remove();
         s.labelClone.remove();
         els.listLabel.style.transition = '';
