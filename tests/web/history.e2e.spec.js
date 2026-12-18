@@ -216,6 +216,9 @@ test('swiping left/right navigates history with finger-following preview', async
       bodyX: match ? parseFloat(match[1]) : 0,
       cloneOpacity: parseFloat(clone.style.opacity),
       bodyOpacity: parseFloat(body.style.opacity),
+      labelClone: document.querySelectorAll('.swipe-label-clone').length,
+      labelCloneOpacity: parseFloat(document.querySelector('.swipe-label-clone').style.opacity),
+      labelOpacity: parseFloat(document.getElementById('list-label').style.opacity),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -225,11 +228,18 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.cloneOpacity).toBeLessThan(1);
   expect(during.bodyOpacity).toBeGreaterThan(0.7);
   expect(during.bodyOpacity).toBeLessThan(1);
+  expect(during.labelClone).toBe(1);
+  expect(during.labelCloneOpacity).toBeGreaterThan(0);
+  expect(during.labelCloneOpacity).toBeLessThan(1);
+  expect(during.labelOpacity).toBeGreaterThan(0);
+  expect(during.labelOpacity).toBeLessThan(1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await page.waitForTimeout(500);
   await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
   await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
 
   await fire('pointerdown', startX);

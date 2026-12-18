@@ -146,6 +146,7 @@
     width: 100%;
   }
   .list-head {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -153,6 +154,12 @@
     width: 100%;
     min-height: var(--action-main-height);
     margin: 0 0 var(--edit-gap);
+  }
+  .swipe-label-clone {
+    position: absolute;
+    margin: 0;
+    pointer-events: none;
+    will-change: opacity;
   }
   .list-head .label {
     flex: 1;
@@ -4598,6 +4605,9 @@
     const gap = Math.max(16, Math.min(28, width * 0.06));
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
+    const head = els.listLabel.parentElement;
+    const headRect = head.getBoundingClientRect();
+    const sourceLabelRect = els.listLabel.getBoundingClientRect();
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
@@ -4613,6 +4623,16 @@
     setHistoryPos(targetPos);
     const targetHeader = snapshotHeader();
     restoreHeader(sourceHeader);
+    const labelClone = document.createElement('span');
+    labelClone.className = `${els.listLabel.className} swipe-label-clone`;
+    labelClone.textContent = targetHeader.label;
+    labelClone.setAttribute('aria-hidden', 'true');
+    labelClone.style.left = `${sourceLabelRect.left - headRect.left}px`;
+    labelClone.style.top = `${sourceLabelRect.top - headRect.top}px`;
+    labelClone.style.width = `${sourceLabelRect.width}px`;
+    labelClone.style.height = `${sourceLabelRect.height}px`;
+    labelClone.style.opacity = '0';
+    head.appendChild(labelClone);
     const width2 = Math.max(1, body.getBoundingClientRect().width);
     const gap2 = Math.max(16, Math.min(28, width2 * 0.06));
     body.style.transition = 'none';
@@ -4633,6 +4653,7 @@
       sourceHeader,
       targetHeader,
       clone,
+      labelClone,
       lastX: e.clientX,
       prevX: candidate.prevX,
       lastT: performance.now(),
@@ -4663,6 +4684,10 @@
     const targetOffset = (s.dir > 0 ? -track : track) + dx;
     els.listBody.style.transform = `translate3d(${targetOffset}px, 0, 0)`;
     els.listBody.style.opacity = `${(0.75 + 0.25 * progress).toFixed(3)}`;
+    if (s.labelClone) {
+      els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
+      s.labelClone.style.opacity = `${progress.toFixed(3)}`;
+    }
   }
   function finishSwipe(e, cancelled = false) {
     const s = swipeState;
@@ -4697,17 +4722,30 @@
     const duration = Math.round(Math.min(420, Math.max(190, (remaining / speed) * 0.9)));
     s.clone.style.transition = `transform ${duration}ms ${SWIPE_EASE}, opacity ${duration}ms ${SWIPE_EASE}`;
     body.style.transition = `transform ${duration}ms ${SWIPE_EASE}, opacity ${duration}ms ${SWIPE_EASE}`;
+    if (s.labelClone) {
+      const labelTransition = `opacity ${duration}ms ${SWIPE_EASE}`;
+      els.listLabel.style.transition = labelTransition;
+      s.labelClone.style.transition = labelTransition;
+    }
     if (commit) {
       const outX = s.dir > 0 ? track : -track;
       s.clone.style.transform = `translate3d(${outX}px, 0, 0)`;
       s.clone.style.opacity = '0.75';
       body.style.transform = 'translate3d(0, 0, 0)';
       body.style.opacity = '1';
+      if (s.labelClone) {
+        els.listLabel.style.opacity = '0';
+        s.labelClone.style.opacity = '1';
+      }
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
       s.clone.style.opacity = '1';
       body.style.transform = `translate3d(${s.dir > 0 ? -track : track}px, 0, 0)`;
       body.style.opacity = '0.75';
+      if (s.labelClone) {
+        els.listLabel.style.opacity = '1';
+        s.labelClone.style.opacity = '0';
+      }
     }
     setTimeout(() => {
       if (commit) {
@@ -4716,6 +4754,9 @@
         body.style.opacity = '';
         body.classList.remove('swiping');
         s.clone.remove();
+        s.labelClone.remove();
+        els.listLabel.style.transition = '';
+        els.listLabel.style.opacity = '';
         restoreHeader(s.targetHeader);
         updateHistoryNav();
         els.listLabel.textContent = s.targetHeader.label;
@@ -4727,6 +4768,9 @@
         setHistoryPos(s.sourcePos);
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
+        s.labelClone.remove();
+        els.listLabel.style.transition = '';
+        els.listLabel.style.opacity = '';
       }
     }, duration + 20);
   }
