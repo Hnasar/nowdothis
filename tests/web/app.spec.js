@@ -168,6 +168,22 @@ test('scheduled intervals continue after a done timed task and never show second
   for (const interval of intervals) expect(interval).not.toMatch(/\d+:\d+:\d+/);
 });
 
+test('page itself cannot scroll or be dragged vertically', async ({ page }) => {
+  await page.locator('#input').fill(Array.from({ length: 30 }, (_, i) => `task ${i + 1}`).join('\n'));
+  const overflow = await page.evaluate(() => ({
+    html: getComputedStyle(document.documentElement).overflow,
+    body: getComputedStyle(document.body).overflow,
+    pageHeight: document.body.getBoundingClientRect().height,
+    viewportHeight: window.innerHeight,
+  }));
+  expect(overflow.html).toBe('hidden');
+  expect(overflow.body).toBe('hidden');
+  expect(overflow.pageHeight).toBeLessThanOrEqual(overflow.viewportHeight + 1);
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('Booting a past-goal task does not replay the screen-flash alarm', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('nowdothis.v1', JSON.stringify({

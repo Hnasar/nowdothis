@@ -79,7 +79,14 @@
     white-space: nowrap;
     border: 0;
   }
-  html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-x pan-y; }
+  html {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: pan-x pan-y;
+  }
   body {
     margin: 0;
     background: var(--bg);
@@ -93,11 +100,11 @@
     touch-action: pan-x pan-y;
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-    height: auto;
-    min-height: 100dvh;
-    overflow-x: hidden;
-    overflow-y: auto;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
   body.focus-mode { overflow: hidden; }
 
@@ -811,6 +818,8 @@
   :root[data-theme="light"] .feedback-modal { background: rgba(0, 0, 0, 0.35); }
   .feedback-modal.drag-over .feedback-card { border-color: var(--border-strong); }
   .feedback-card {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     width: min(32rem, 100%);
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
@@ -974,6 +983,8 @@
   .corner.open #corner-toggle .icon-more { display: none; }
   .corner.open #corner-toggle .icon-close { display: block; }
   .popover {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     position: absolute;
     right: 0;
     bottom: calc(100% + 0.75rem);
@@ -1092,6 +1103,8 @@
   .tool summary:focus-visible { outline: none; border-color: var(--border-strong); color: var(--fg); }
   .tool summary svg { display: block; pointer-events: none; }
   .tool-panel {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     position: absolute;
     top: calc(100% + 0.5rem);
     right: 0;
@@ -5019,6 +5032,38 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let lastTouchY = 0;
+  function canScrollVertically(el, dy) {
+    if (!el) return false;
+    const style = getComputedStyle(el);
+    if (!/(auto|scroll)/.test(style.overflowY)) return false;
+    if (el.scrollHeight <= el.clientHeight + 1) return false;
+    if (dy > 0 && el.scrollTop <= 0) return false;
+    if (dy < 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) return false;
+    return true;
+  }
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    lastTouchY = touchStartY;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touchStartX;
+    const dy = t.clientY - touchStartY;
+    if (Math.abs(dx) >= Math.abs(dy)) return;
+    const target = e.target instanceof Element ? e.target : null;
+    const scrollable = target && target.closest('.editor, .feedback-card, .popover, .tool-panel');
+    const scrollDy = t.clientY - lastTouchY;
+    lastTouchY = t.clientY;
+    if (scrollable && canScrollVertically(scrollable, scrollDy)) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
 })();
 </script>
 </body>
