@@ -12,7 +12,7 @@ test('autosaves list edits and preserves formatting through start/edit', async (
   const raw = 'Read a book - 30\n\nMake some tea (5)';
   const input = page.locator('#input');
   await input.fill(raw);
-  await expect(page.locator('#count')).toContainText('2 tasks');
+  await expect(page.locator('#count')).toContainText('35m / until');
 
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')));
   expect(saved.tasks.map((t) => t.text)).toEqual(['Read a book', 'Make some tea']);

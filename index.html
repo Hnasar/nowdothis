@@ -3349,7 +3349,7 @@
     }
   }
 
-  function formatHistoryDuration(minutes) {
+  function formatCompactDuration(minutes) {
     const total = Math.max(0, Math.floor(minutes));
     if (total < 60) return `${total}m`;
     const h = Math.floor(total / 60);
@@ -3357,8 +3357,8 @@
     return m ? `${h}h${m}m` : `${h}h`;
   }
   function historySummaryText(run) {
-    const planned = formatHistoryDuration(run.expectedMinutes);
-    const actual = formatHistoryDuration((run.actualSeconds || 0) / 60);
+    const planned = formatCompactDuration(run.expectedMinutes);
+    const actual = formatCompactDuration((run.actualSeconds || 0) / 60);
     return `${planned} planned / ${actual} actual`;
   }
 
@@ -3435,11 +3435,11 @@
     const open = tasks.filter((t) => !t.done);
     els.clear.hidden = !tasks.length || open.length > 0;
     if (!tasks.length) { els.count.textContent = ''; return; }
-    if (!open.length) { els.count.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} / all done`; return; }
+    if (!open.length) { els.count.textContent = 'all done'; return; }
     const mins = open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
     const end = new Date(projectEnd(tasks, Date.now(), 0));
-    const durationLabel = formatHrMin(mins);
-    els.count.textContent = `${open.length} ${open.length === 1 ? 'task' : 'tasks'} / ${durationLabel} / until ${shortTimeFmt.format(end)}`;
+    const durationLabel = formatCompactDuration(mins);
+    els.count.textContent = `${durationLabel} / until ${shortTimeFmt.format(end)}`;
   }
   setInterval(() => {
     if (els.list.classList.contains('active') && historyPos === 0) updateCount();
