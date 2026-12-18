@@ -218,8 +218,9 @@ test('swiping left/right navigates history with finger-following preview', async
       labelCloneOpacity: parseFloat(document.querySelector('.swipe-label-clone').style.opacity),
       labelOpacity: parseFloat(document.getElementById('list-label').style.opacity),
       navOpacity: parseFloat(document.getElementById('history-nav').style.opacity || 'NaN'),
-      prevOpacity: parseFloat(document.getElementById('history-prev').style.opacity),
-      nextOpacity: parseFloat(document.getElementById('history-next').style.opacity),
+      prevOpacity: parseFloat(getComputedStyle(document.getElementById('history-prev')).opacity),
+      nextOpacity: parseFloat(getComputedStyle(document.getElementById('history-next')).opacity),
+      navCustomProgress: parseFloat(document.getElementById('history-nav').style.getPropertyValue('--swipe-progress')),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -239,6 +240,8 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.prevOpacity).toBeLessThan(1);
   expect(during.nextOpacity).toBeGreaterThan(0.3);
   expect(during.nextOpacity).toBeLessThan(1);
+  expect(during.navCustomProgress).toBeGreaterThan(0);
+  expect(during.navCustomProgress).toBeLessThan(1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await page.waitForTimeout(500);
@@ -246,8 +249,8 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#list-label')).not.toHaveAttribute('style', /opacity/);
-  await expect(page.locator('#history-prev')).not.toHaveAttribute('style', /opacity/);
-  await expect(page.locator('#history-next')).not.toHaveAttribute('style', /opacity/);
+  await expect(page.locator('#history-nav')).not.toHaveAttribute('style', /opacity/);
+  await expect(page.locator('#history-nav')).not.toHaveClass(/swipe-dragging|swipe-animating/);
   await expect(page.locator('#history-prev')).toBeDisabled();
   await expect(page.locator('#history-next')).toBeEnabled();
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');

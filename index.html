@@ -20,6 +20,11 @@
   } catch (e) {}
 </script>
 <style>
+  @property --swipe-progress {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+  }
   :root {
     --bg: #000;
     --fg: #fff;
@@ -223,7 +228,27 @@
     color: var(--fg);
   }
   .history-nav button:disabled:hover { background: transparent; color: var(--muted); }
-  #list { position: relative; touch-action: pan-y; }
+  .history-nav.swipe-animating {
+    transition: --swipe-progress var(--swipe-duration) var(--swipe-ease);
+  }
+  .history-nav.swipe-dragging button,
+  .history-nav.swipe-animating button {
+    transition: none !important;
+  }
+  .history-nav.swipe-dragging #history-prev,
+  .history-nav.swipe-animating #history-prev {
+    opacity: calc(var(--prev-from, 1) * (1 - var(--swipe-progress)) + var(--prev-to, 1) * var(--swipe-progress));
+  }
+  .history-nav.swipe-dragging #history-next,
+  .history-nav.swipe-animating #history-next {
+    opacity: calc(var(--next-from, 1) * (1 - var(--swipe-progress)) + var(--next-to, 1) * var(--swipe-progress));
+  }
+  #list {
+    --swipe-duration: 280ms;
+    --swipe-ease: cubic-bezier(.22,.8,.28,1);
+    position: relative;
+    touch-action: pan-y;
+  }
   #list.active { flex: 1; justify-content: center; }
   .list-body {
     position: relative;
@@ -4563,7 +4588,6 @@
 
   let swipeCandidate = null;
   let swipeState = null;
-  const SWIPE_EASE = 'cubic-bezier(.22,.8,.28,1)';
 
   function snapshotHeader() {
     return {
@@ -4638,8 +4662,6 @@
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
     const nav = els.historyNav;
-    els.historyPrev.style.transition = 'none';
-    els.historyNext.style.transition = 'none';
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
@@ -4665,6 +4687,13 @@
     labelClone.style.height = `${sourceLabelRect.height}px`;
     labelClone.style.opacity = '0';
     head.appendChild(labelClone);
+    nav.style.setProperty('--prev-from', sourceHeader.prev ? '0.3' : '1');
+    nav.style.setProperty('--prev-to', targetHeader.prev ? '0.3' : '1');
+    nav.style.setProperty('--next-from', sourceHeader.next ? '0.3' : '1');
+    nav.style.setProperty('--next-to', targetHeader.next ? '0.3' : '1');
+    nav.style.setProperty('--swipe-progress', '0');
+    nav.classList.remove('swipe-animating');
+    nav.classList.add('swipe-dragging');
     const width2 = Math.max(1, body.getBoundingClientRect().width);
     const gap2 = Math.max(16, Math.min(28, width2 * 0.06));
     body.style.transition = 'none';
@@ -4720,12 +4749,7 @@
     if (s.labelClone) {
       els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
       s.labelClone.style.opacity = `${progress.toFixed(3)}`;
-      const prevFrom = s.sourceHeader.prev ? 0.3 : 1;
-      const prevTo = s.targetHeader.prev ? 0.3 : 1;
-      const nextFrom = s.sourceHeader.next ? 0.3 : 1;
-      const nextTo = s.targetHeader.next ? 0.3 : 1;
-      els.historyPrev.style.opacity = `${(prevFrom + (prevTo - prevFrom) * progress).toFixed(3)}`;
-      els.historyNext.style.opacity = `${(nextFrom + (nextTo - nextFrom) * progress).toFixed(3)}`;
+      s.nav.style.setProperty('--swipe-progress', progress.toFixed(4));
     }
   }
   function finishSwipe(e, cancelled = false) {
@@ -4759,14 +4783,16 @@
     const remaining = commit ? track - Math.abs(dx) : Math.abs(dx);
     const speed = Math.max(0.3, Math.min(2, Math.abs(velocity)));
     const duration = Math.round(Math.min(420, Math.max(190, (remaining / speed) * 0.9)));
-    s.clone.style.transition = `transform ${duration}ms ${SWIPE_EASE}, opacity ${duration}ms ${SWIPE_EASE}`;
-    body.style.transition = `transform ${duration}ms ${SWIPE_EASE}, opacity ${duration}ms ${SWIPE_EASE}`;
+    els.list.style.setProperty('--swipe-duration', `${duration}ms`);
+    s.clone.style.transition = 'transform var(--swipe-duration) var(--swipe-ease), opacity var(--swipe-duration) var(--swipe-ease)';
+    body.style.transition = 'transform var(--swipe-duration) var(--swipe-ease), opacity var(--swipe-duration) var(--swipe-ease)';
     if (s.labelClone) {
-      const labelTransition = `opacity ${duration}ms ${SWIPE_EASE}`;
+      const labelTransition = 'opacity var(--swipe-duration) var(--swipe-ease)';
       els.listLabel.style.transition = labelTransition;
       s.labelClone.style.transition = labelTransition;
-      els.historyPrev.style.transition = labelTransition;
-      els.historyNext.style.transition = labelTransition;
+      s.nav.classList.remove('swipe-dragging');
+      void s.nav.offsetWidth;
+      s.nav.classList.add('swipe-animating');
     }
     if (commit) {
       const outX = s.dir > 0 ? track : -track;
@@ -4777,8 +4803,7 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '0';
         s.labelClone.style.opacity = '1';
-        els.historyPrev.style.opacity = s.targetHeader.prev ? '0.3' : '1';
-        els.historyNext.style.opacity = s.targetHeader.next ? '0.3' : '1';
+        s.nav.style.setProperty('--swipe-progress', '1');
       }
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
@@ -4788,8 +4813,7 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '1';
         s.labelClone.style.opacity = '0';
-        els.historyPrev.style.opacity = s.sourceHeader.prev ? '0.3' : '1';
-        els.historyNext.style.opacity = s.sourceHeader.next ? '0.3' : '1';
+        s.nav.style.setProperty('--swipe-progress', '0');
       }
     }
     setTimeout(() => {
@@ -4802,10 +4826,13 @@
         s.labelClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
-        els.historyPrev.style.transition = '';
-        els.historyPrev.style.opacity = '';
-        els.historyNext.style.transition = '';
-        els.historyNext.style.opacity = '';
+        s.nav.classList.remove('swipe-dragging', 'swipe-animating');
+        s.nav.style.removeProperty('--swipe-progress');
+        s.nav.style.removeProperty('--prev-from');
+        s.nav.style.removeProperty('--prev-to');
+        s.nav.style.removeProperty('--next-from');
+        s.nav.style.removeProperty('--next-to');
+        els.list.style.removeProperty('--swipe-duration');
         restoreHeader(s.targetHeader);
         updateHistoryNav();
         els.listLabel.textContent = s.targetHeader.label;
@@ -4820,10 +4847,13 @@
         s.labelClone.remove();
         els.listLabel.style.transition = '';
         els.listLabel.style.opacity = '';
-        els.historyPrev.style.transition = '';
-        els.historyPrev.style.opacity = '';
-        els.historyNext.style.transition = '';
-        els.historyNext.style.opacity = '';
+        s.nav.classList.remove('swipe-dragging', 'swipe-animating');
+        s.nav.style.removeProperty('--swipe-progress');
+        s.nav.style.removeProperty('--prev-from');
+        s.nav.style.removeProperty('--prev-to');
+        s.nav.style.removeProperty('--next-from');
+        s.nav.style.removeProperty('--next-to');
+        els.list.style.removeProperty('--swipe-duration');
       }
     }, duration + 20);
   }
