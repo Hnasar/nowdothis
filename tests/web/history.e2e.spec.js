@@ -104,7 +104,8 @@ test('undo from the finished screen removes the archived run', async ({ page }) 
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs.length);
   expect(after).toBe(0);
   await page.locator('#edit-focus').click();
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
 });
 
 test('replacing a partially completed list archives a partial run', async ({ page }) => {
@@ -163,14 +164,16 @@ test('settings clear history empties history without touching the live list', as
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings-modal')).toBeHidden();
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
   await expect(page.locator('#input')).toHaveValue(/\[x\] kept - 1/);
   await expect(page.locator('#ready')).toBeVisible();
   await page.locator('#ready').click();
   await expect(page.locator('#finished')).toHaveClass(/active/);
   expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
   await page.locator('#finished-edit').click();
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
 });
 
 test('past view reuse resets tasks and delete has temporary undo', async ({ page }) => {
@@ -198,7 +201,8 @@ test('past view reuse resets tasks and delete has temporary undo', async ({ page
   await page.locator('#history-delete').click();
   await expect(page.locator('#history-undo')).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.length)).toBe(0);
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect.poll(async () => (await dotsState(page)).count).toBe(1);
+  expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Current list, 1 of 1' });
   await page.locator('#history-undo').click();
   await expect(page.locator('#history-undo')).toBeHidden();
   await expect(page.locator('#list-label')).toContainText('Past list');
@@ -355,8 +359,10 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
 
 test('swiping left pulls to reveal a primed new-list button and archives on release', async ({ page }) => {
   await page.locator('#input').fill('pending task - 5');
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
   await expect(page.locator('#new-list-hint')).toHaveClass(/visible/);
+  await expect(page.locator('#new-list-hint')).toHaveCSS('visibility', 'visible');
   const box = await page.locator('#list-body').boundingBox();
   const y = box.y + 40;
   const startX = box.x + box.width / 2;
@@ -555,17 +561,61 @@ test('dot visualizer windows many runs and animates with swipe progress', async 
   expect(centered).toMatchObject({ count: 11, visible: 7, active: 6, track: -3, label: 'Past list, 7 of 11' });
   const pillPlacement = await page.evaluate(() => {
     const win = document.querySelector('.history-dots-window').getBoundingClientRect();
-    const pill = document.querySelector('.history-dots-pill').getBoundingClientRect();
-    return { windowCenter: win.left + win.width / 2, pillCenter: pill.left + pill.width / 2 };
+    const indicator = document.querySelector('.history-dots-indicator');
+    const rect = indicator.getBoundingClientRect();
+    return {
+      windowCenter: win.left + win.width / 2,
+      pillCenter: rect.left + rect.width / 2,
+      width: rect.width,
+      height: rect.height,
+      borderRadius: getComputedStyle(indicator).borderRadius,
+    };
   });
   expect(Math.abs(pillPlacement.windowCenter - pillPlacement.pillCenter)).toBeLessThan(0.5);
+  expect(pillPlacement.width).toBe(pillPlacement.height);
+  expect(pillPlacement.width).toBeLessThan(8);
+  expect(pillPlacement.borderRadius).toBe('50%');
 
   await swipe(page, -1);
   expect(await dotsState(page)).toMatchObject({ active: 7, track: -4, label: 'Past list, 8 of 11' });
 });
 
+test('deleting a page drops it down then slides the next page in', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = Array.from({ length: 4 }, (_, i) => ({
+      id: `del-${i}`, startedAt: now - 10000 + i, endedAt: now - 9000 + i, completed: true,
+      draft: `old task ${i + 1}`, totalTasks: 1, completedTasks: 1, expectedMinutes: 1, actualSeconds: 60,
+      tasks: [{ text: `old task ${i + 1}`, minutes: 1, done: true, actualSeconds: 60, completedAt: now - 9000 + i, resets: 0 }],
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await swipe(page, 1);
+  await swipe(page, 1);
+  await expect(page.locator('#input')).toHaveValue('old task 3');
+  const metaLeft = (await page.locator('#editor-meta').boundingBox()).x;
+  await page.locator('#history-delete').click();
+  await expect(page.locator('#list-body')).toHaveClass(/delete-drop/);
+  await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-drop');
+  await expect(page.locator('#input')).toHaveValue('old task 3');
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
+  await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });
+  await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-in-left');
+  await expect(page.locator('#input')).toHaveValue('old task 2');
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-swap/);
+  await expect.poll(async () => (await dotsState(page)).count).toBe(4);
+  expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Past list, 2 of 4' });
+  expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
+  await expect.poll(() => page.locator('#list-body').evaluate((el) => el.classList.contains('delete-in-left')), { timeout: 1000 }).toBe(false);
+  await expect(page.locator('#list-body')).not.toHaveClass(/delete-drop|delete-in-left/);
+});
+
 test('little + hints at the new-list gesture only when the live list has text', async ({ page }) => {
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
   await expect(page.locator('#new-list-hint')).not.toHaveClass(/visible/);
   await expect(page.locator('#new-list-hint')).toHaveCSS('visibility', 'hidden');
   await page.locator('#input').fill('write something - 5');
@@ -574,9 +624,12 @@ test('little + hints at the new-list gesture only when the live list has text', 
   await expect.poll(() => page.locator('#new-list-hint').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
   const placement = await page.evaluate(() => {
     const hint = document.getElementById('new-list-hint').getBoundingClientRect();
+    const icon = document.querySelector('#new-list-hint svg').getBoundingClientRect();
+    const indicator = document.querySelector('.history-dots-indicator').getBoundingClientRect();
     const editor = document.getElementById('editor').getBoundingClientRect();
     const summary = document.querySelector('.summary').getBoundingClientRect();
     return {
+      iconGap: icon.left - indicator.right,
       hintRight: hint.right,
       editorRight: editor.right,
       centerY: hint.top + hint.height / 2,
@@ -584,7 +637,9 @@ test('little + hints at the new-list gesture only when the live list has text', 
       summaryTop: summary.top,
     };
   });
-  expect(Math.abs(placement.hintRight - placement.editorRight)).toBeLessThan(1);
+  expect(placement.iconGap).toBeGreaterThan(0);
+  expect(placement.iconGap).toBeLessThan(8);
+  expect(placement.editorRight - placement.hintRight).toBeGreaterThan(40);
   expect(placement.centerY).toBeGreaterThan(placement.editorBottom);
   expect(placement.centerY).toBeLessThan(placement.summaryTop);
 
@@ -685,5 +740,6 @@ test('history survives reload, and malformed history falls back safely', async (
   });
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  await expect(page.locator('#history-dots')).toBeHidden();
+  await expect(page.locator('#history-dots')).toBeVisible();
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
 });

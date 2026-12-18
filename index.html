@@ -202,21 +202,26 @@
     border-color: var(--border-strong);
     color: var(--fg);
   }
-  .history-dots {
+  .editor-indicator {
     --dot-step: 0.75rem;
     --dot-pad: 0.5rem;
     --dot-size: 0.3125rem;
-    --dot-pill: 1rem;
     position: absolute;
     top: var(--under-editor-top);
     left: 0;
     right: 0;
     z-index: 7;
+    height: var(--dot-size);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .history-dots {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    height: var(--dot-size);
-    transform: translateY(-50%);
+    height: 100%;
     pointer-events: none;
   }
   .history-dots-window {
@@ -234,35 +239,6 @@
     cursor: grabbing;
     transform: scale(1.14);
   }
-  .new-list-hint {
-    position: absolute;
-    top: var(--under-editor-top);
-    right: 0;
-    z-index: 7;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 1rem;
-    height: 1rem;
-    color: var(--muted);
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: translate3d(0.35rem, -50%, 0) scale(0.82);
-    transition: opacity 180ms ease, transform 220ms var(--swipe-ease), visibility 0s linear 220ms;
-    will-change: transform, opacity;
-  }
-  .new-list-hint.visible {
-    opacity: 1;
-    visibility: visible;
-    transform: translate3d(0, -50%, 0) scale(1);
-    transition: opacity 160ms ease, transform 220ms var(--swipe-ease), visibility 0s;
-  }
-  #list.gesture-active .new-list-hint {
-    opacity: 0;
-    transform: translate3d(0.6rem, -50%, 0) scale(0.72);
-  }
-  .new-list-hint svg { display: block; pointer-events: none; }
   .history-dots-track {
     position: absolute;
     top: 0;
@@ -277,19 +253,19 @@
     left: calc(var(--dot-pad) + var(--dot-i) * var(--dot-step));
     width: var(--dot-size);
     height: var(--dot-size);
-    border-radius: 999px;
+    border-radius: 50%;
     background: var(--fg);
     opacity: 0.28;
     transform: translate(-50%, -50%);
   }
-  .history-dots-pill {
+  .history-dots-indicator {
     position: absolute;
     top: 50%;
-    left: 0;
+    left: calc(var(--dot-pad) - var(--dot-size) / 2);
     z-index: 1;
-    width: var(--dot-pill);
+    width: var(--dot-size);
     height: var(--dot-size);
-    border-radius: 999px;
+    border-radius: 50%;
     background: var(--fg);
     transform: translate3d(calc(var(--dot-active, 0) * var(--dot-step)), -50%, 0);
     will-change: transform;
@@ -298,6 +274,38 @@
     transition: --dot-active var(--swipe-duration, 280ms) var(--swipe-ease),
                 --dot-track var(--swipe-duration, 280ms) var(--swipe-ease);
   }
+  .new-list-hint {
+    --hint-shift: 0.35rem;
+    position: absolute;
+    top: 50%;
+    left: calc(50% + (2 * var(--dot-pad) + (var(--dot-visible, 1) - 1) * var(--dot-step)) / 2 + 0.34rem + var(--hint-shift));
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    color: var(--muted);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(-50%, -50%, 0) scale(0.82);
+    transition: opacity 180ms ease, transform 220ms var(--swipe-ease), left 220ms var(--swipe-ease), visibility 0s linear 220ms;
+    will-change: transform, opacity;
+  }
+  .new-list-hint.visible {
+    --hint-shift: 0rem;
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+    transition: opacity 160ms ease, transform 220ms var(--swipe-ease), left 220ms var(--swipe-ease), visibility 0s;
+  }
+  #list.gesture-active .new-list-hint {
+    --hint-shift: 0.5rem;
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.72);
+  }
+  .new-list-hint svg { display: block; pointer-events: none; }
   #list {
     --swipe-duration: 280ms;
     --swipe-ease: cubic-bezier(.22,.8,.28,1);
@@ -384,6 +392,21 @@
   }
   @keyframes scrub-backward {
     from { opacity: 0.45; transform: translate3d(-1rem, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .list-body.delete-drop { animation: page-delete-drop 210ms cubic-bezier(.4, 0, .8, .45) forwards; }
+  @keyframes page-delete-drop {
+    from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    to { opacity: 0; transform: translate3d(0, 2.75rem, 0) scale(0.96); }
+  }
+  .list-body.delete-in-right { animation: page-delete-in-right 280ms cubic-bezier(.22, .8, .28, 1); }
+  @keyframes page-delete-in-right {
+    from { opacity: 0; transform: translate3d(2.5rem, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .list-body.delete-in-left { animation: page-delete-in-left 280ms cubic-bezier(.22, .8, .28, 1); }
+  @keyframes page-delete-in-left {
+    from { opacity: 0; transform: translate3d(-2.5rem, 0, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
   .swipe-clone {
@@ -1115,7 +1138,9 @@
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
     .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing, #wait-alarm.ringing .switch, #wait-alarm.ringing .bell svg,
     .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
-    .list-body.scrub-forward, .list-body.scrub-backward, .editor-meta.meta-swap { animation: none !important; }
+    .list-body.scrub-forward, .list-body.scrub-backward,
+    .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
+    .editor-meta.meta-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1540,16 +1565,18 @@
     </div>
     <div class="list-head">
       <p class="label eyebrow" id="list-label" aria-live="polite">Now do this</p>
-      <div class="history-dots" id="history-dots" role="img" aria-label="List position" hidden>
-        <div class="history-dots-window">
-          <div class="history-dots-track" id="history-dots-track">
-            <span class="history-dots-pill"></span>
+      <div class="editor-indicator" id="editor-indicator">
+        <div class="history-dots" id="history-dots" role="img" aria-label="List position">
+          <div class="history-dots-window">
+            <div class="history-dots-track" id="history-dots-track">
+              <span class="history-dots-indicator"></span>
+            </div>
           </div>
         </div>
+        <span class="new-list-hint" id="new-list-hint" role="img" aria-label="Swipe left to start a new list">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
       </div>
-      <span class="new-list-hint" id="new-list-hint" role="img" aria-label="Swipe left to start a new list">
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      </span>
     </div>
     <div class="list-body" id="list-body">
       <div class="editor" id="editor">
@@ -1699,7 +1726,7 @@
     fbStatus: $('fb-status'), fbSubmit: $('fb-submit'), fbReports: $('fb-reports'), fbReportList: $('fb-report-list'),
     lightbox: $('lightbox'), lightboxImg: $('lightbox-img'), lightboxClose: $('lightbox-close'),
     defaultMin: $('default-min'), notifyShow: $('notify-show'), clearHistory: $('clear-history'), undoToast: $('undo-toast'), shadowsInner: $('shadows-inner'),
-    listBody: $('list-body'), listLabel: $('list-label'), newListPull: $('new-list-pull'), newListHint: $('new-list-hint'), editorMeta: $('editor-meta'), historyDots: $('history-dots'), historyDotsTrack: $('history-dots-track'),
+    listBody: $('list-body'), listLabel: $('list-label'), newListPull: $('new-list-pull'), newListHint: $('new-list-hint'), editorMeta: $('editor-meta'), editorIndicator: $('editor-indicator'), historyDots: $('history-dots'), historyDotsTrack: $('history-dots-track'),
     historyUndo: $('history-undo'), historyReuse: $('history-reuse'), historyDelete: $('history-delete'),
     focusActions: $('focus-actions'), waitActions: $('wait-actions'),
     waitLabel: $('wait-label'), waitCountdown: $('wait-countdown'), waitNext: $('wait-next'), waitPeek: $('wait-peek'), waitReveal: $('wait-reveal'),
@@ -1780,6 +1807,9 @@
   let scrubState = null;
   let scrubCandidate = null;
   let scrubSettleTimer = 0;
+  let deletingPage = false;
+  let deleteTimer = 0;
+  let deleteCleanupTimer = 0;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
   function b64url(bytes) {
@@ -2371,6 +2401,7 @@
     if (els.list.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
+      if (deletingPage) cancelDeleteAnimation();
       if (historyPos > 0) setHistoryPos(0);
       else els.ready.click();
       return true;
@@ -3585,6 +3616,7 @@
     const visible = Math.min(historyDotsTotal, MAX_VISIBLE_DOTS);
     const windowStart = Math.max(0, Math.min(historyDotsTotal - visible, activeIndex - (visible - 1) / 2));
     els.historyDots.style.setProperty('--dot-visible', visible);
+    els.editorIndicator.style.setProperty('--dot-visible', visible);
     els.historyDots.style.setProperty('--dot-active', activeIndex.toFixed(4));
     els.historyDots.style.setProperty('--dot-track', (-windowStart).toFixed(4));
   }
@@ -3593,7 +3625,6 @@
     if (historyPos > runs.length) historyPos = runs.length;
     const total = runs.length + 1;
     const hasHistory = runs.length > 0;
-    els.historyDots.hidden = !hasHistory;
     els.clearHistory.hidden = !hasHistory;
     els.historyDots.classList.remove('animating');
     if (historyDotsTotal !== total) {
@@ -3610,10 +3641,8 @@
     }
     const activeIndex = runs.length - historyPos;
     setHistoryDotsPosition(activeIndex);
-    if (hasHistory) {
-      const page = activeIndex + 1;
-      els.historyDots.setAttribute('aria-label', historyPos === 0 ? `Current list, ${page} of ${total}` : `Past list, ${page} of ${total}`);
-    }
+    const page = activeIndex + 1;
+    els.historyDots.setAttribute('aria-label', historyPos === 0 ? `Current list, ${page} of ${total}` : `Past list, ${page} of ${total}`);
     updateNewListHint();
   }
   function updateNewListHint() {
@@ -3757,22 +3786,53 @@
     save();
     renderList();
   }
+  function cancelDeleteAnimation() {
+    clearTimeout(deleteTimer);
+    deleteTimer = 0;
+    clearTimeout(deleteCleanupTimer);
+    deleteCleanupTimer = 0;
+    deletingPage = false;
+    els.listBody.classList.remove('delete-drop', 'delete-in-right', 'delete-in-left');
+    if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
+  }
   function deleteHistoryRun(run, pos) {
+    if (deletingPage) return;
     const store = loadHistoryStore();
     const index = store.runs.findIndex((r) => r.id === run.id);
     if (index < 0) return;
     const [removed] = store.runs.splice(index, 1);
     saveHistoryStore(store);
     showHistoryUndo(removed, index, pos);
-    const runs = loadHistoryStore().runs;
-    if (!runs.length) {
-      historyPos = 0;
-      renderList();
-      return;
-    }
-    historyPos = Math.min(pos, runs.length);
-    renderHistoryRun(runs[runs.length - historyPos]);
-    updateHistoryDots();
+    deletingPage = true;
+    const body = els.listBody;
+    body.classList.remove('scrub-forward', 'scrub-backward', 'delete-in-right', 'delete-in-left');
+    void body.offsetWidth;
+    body.classList.add('delete-drop');
+    els.list.classList.add('gesture-active');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const slideFromRight = index === 0;
+    deleteTimer = setTimeout(() => {
+      deleteTimer = 0;
+      const runs = loadHistoryStore().runs;
+      if (!runs.length) {
+        historyPos = 0;
+        renderList();
+      } else {
+        historyPos = Math.min(pos, runs.length);
+        renderHistoryRun(runs[runs.length - historyPos]);
+      }
+      updateHistoryDots();
+      body.classList.remove('delete-drop');
+      void body.offsetWidth;
+      body.classList.add(slideFromRight ? 'delete-in-right' : 'delete-in-left');
+      animateMetaSwap();
+      deleteCleanupTimer = setTimeout(() => {
+        deleteCleanupTimer = 0;
+        deletingPage = false;
+        body.classList.remove('delete-in-right', 'delete-in-left');
+        if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
+      }, reduced ? 0 : 300);
+    }, reduced ? 0 : 210);
   }
 
   function historySummaryText(run) {
@@ -4817,7 +4877,7 @@
     if (animate) animateMetaSwap();
   }
   function startSwipeCandidate(e) {
-    if (swipeState || swipeCandidate || scrubState || scrubCandidate) return;
+    if (swipeState || swipeCandidate || scrubState || scrubCandidate || deletingPage) return;
     if (e.pointerType === 'mouse' || !e.isPrimary) return;
     if (!els.list.classList.contains('active')) return;
     if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
@@ -5254,7 +5314,7 @@
     else setHistoryDotsPosition(pos);
   }
   function startScrub(e) {
-    if (scrubState || swipeState || swipeCandidate) return;
+    if (scrubState || swipeState || swipeCandidate || deletingPage) return;
     if (!els.list.classList.contains('active') || els.historyDots.hidden) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.isPrimary === false) return;
@@ -5407,19 +5467,20 @@
     updateHistoryDots();
   });
   els.historyReuse.addEventListener('click', () => {
-    if (historyPos <= 0) return;
+    if (deletingPage || historyPos <= 0) return;
     const runs = loadHistoryStore().runs;
     const run = runs[runs.length - historyPos];
     if (run) reuseHistoryRun(run);
   });
   els.historyDelete.addEventListener('click', () => {
-    if (historyPos <= 0) return;
+    if (deletingPage || historyPos <= 0) return;
     const runs = loadHistoryStore().runs;
     const run = runs[runs.length - historyPos];
     if (run) deleteHistoryRun(run, historyPos);
   });
   els.historyUndo.addEventListener('click', () => {
     if (!historyUndoState) return;
+    cancelDeleteAnimation();
     const { run, index, pos } = historyUndoState;
     hideHistoryUndo();
     const store = loadHistoryStore();
@@ -5436,7 +5497,7 @@
   document.addEventListener('keydown', (e) => {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    if (!els.list.classList.contains('active')) return;
+    if (!els.list.classList.contains('active') || deletingPage) return;
     if (!els.lightbox.hidden || !els.feedbackModal.hidden || !els.settingsModal.hidden) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;

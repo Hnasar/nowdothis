@@ -34,13 +34,13 @@ Now do this
 ```
 
 - Existing `NOW DO THIS` label stays top-left; there are no arrow buttons.
-- Dot visualizer: one page per list run plus the live list; active page is an elongated pill, inactive pages are small dim dots.
-- Hidden when there is only the live page (no history); up to 7 dots are shown in a sliding window centered around the active page for deep history.
+- Dot visualizer: one page per list run plus the live list; active page is a bright light dot, inactive pages are small dim dots. Always visible, including a single live dot before any history exists.
+- Up to 7 dots are shown in a sliding window centered around the active page for deep history.
 - The active pill follows swipe progress continuously between pages and animates to its settled page on commit/cancel.
 - Press and hold on the dot visualizer, then drag horizontally to scrub continuously across many runs at once; release snaps to the nearest page with CSS transitions.
 - Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`).
 - The summary/action row under the editor stays fixed while editor cards, labels, and dots animate; meta content swaps with a short CSS animation when a page commits.
-- When the live list has entered text, a small subtle `+` appears at the right under the editor as an affordance for the swipe-left new-list gesture; it hides during gestures, in history views, and when the live editor is empty.
+- When the live list has entered text, a small subtle `+` appears immediately to the right of the dots as an affordance for the swipe-left new-list gesture; it hides during gestures, in history views, and when the live editor is empty.
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
   - Neighbor view follows the finger, snaps to the next view past ~25% width or on a fling, and otherwise springs back; edge swipes rubber-band and snap back.
@@ -72,7 +72,7 @@ Now do this
 - Bottom row:
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
     - Two lines: `planned 1h20m` then `actual 1h12m`
-  - `start` is replaced by two circular icon buttons: **reuse** (loads the past run's tasks as a fresh pending live list) and **delete** (removes the run; shows a temporary **undo** button for ~4s).
+  - `start` is replaced by two circular icon buttons: **reuse** (loads the past run's tasks as a fresh pending live list) and **delete** (removes the run; shows a temporary **undo** button for ~4s). Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
   - `clear` hidden; `?` help button remains. Back to live is via swiping left (forward) or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.
 - `Esc` in past-run view:
