@@ -4253,6 +4253,8 @@
     ensureLiveRun();
     save();
     renderFocus();
+    const prev = state.tasks[state.index - 1];
+    if (!waiting && state.index > 0 && prev && prev.done) showUndoToast();
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let shuffleId = 0;

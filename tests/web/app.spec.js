@@ -39,6 +39,22 @@ test('completes a task and undo restores it', async ({ page }) => {
   await expect(page.locator('#task-text')).toHaveText('first task');
 });
 
+test('starting a partially completed list shows the undo toast', async ({ page }) => {
+  await page.locator('#input').fill('first - 1\nsecond - 1');
+  await page.locator('#ready').click();
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('second');
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#undo-toast')).toBeHidden();
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('second');
+  await expect(page.locator('#undo-toast')).toBeVisible();
+  await page.locator('#undo-toast').click();
+  await expect(page.locator('#task-text')).toHaveText('first');
+});
+
 test('Escape toggles between edit and focus', async ({ page }) => {
   await page.locator('#input').fill('one task');
   await page.locator('#input').focus();
