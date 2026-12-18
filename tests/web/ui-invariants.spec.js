@@ -112,3 +112,33 @@ test('main and side action button heights match across all screens', async ({ pa
     expect(Math.abs(await centerY('#wait-now') - doneCenter)).toBeLessThan(0.5);
   }
 });
+
+test('wait countdown and peek fit inside the task slot in short landscape viewports', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 420 });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const future = new Date(Date.now() + 5 * 60 * 1000);
+  const h24 = future.getHours();
+  const mins = String(future.getMinutes()).padStart(2, '0');
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const ap = h24 >= 12 ? 'pm' : 'am';
+  await page.locator('#input').fill(`${h12}:${mins}${ap}: future task - 1`);
+  await page.locator('#ready').click();
+  await expect(page.locator('#wait-actions')).toBeVisible();
+  const boxes = await page.evaluate(() => {
+    const box = (selector) => {
+      const r = document.querySelector(selector).getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    return {
+      slot: box('.task-slot'),
+      countdown: box('#wait-countdown'),
+      peek: box('#wait-peek'),
+    };
+  });
+  expect(boxes.countdown.left).toBeGreaterThanOrEqual(boxes.slot.left - 1);
+  expect(boxes.countdown.right).toBeLessThanOrEqual(boxes.slot.right + 1);
+  expect(boxes.peek.bottom).toBeLessThanOrEqual(boxes.slot.bottom + 1);
+  expect(boxes.peek.top).toBeGreaterThanOrEqual(boxes.slot.top - 1);
+});
