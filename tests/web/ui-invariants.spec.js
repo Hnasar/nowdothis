@@ -62,12 +62,19 @@ test('main and side action button heights match across all screens', async ({ pa
     });
     const startStyle = await buttonStyle('#ready');
 
+    const centerY = (selector) => page.locator(selector).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+    const startCenter = await centerY('#ready');
     await page.locator('#ready').click();
     await expect(page.locator('#focus')).toHaveClass(/active/);
     const doneHeight = await page.locator('#done').evaluate((el) => el.getBoundingClientRect().height);
     const sideHeight = await page.locator('#edit-focus').evaluate((el) => el.getBoundingClientRect().height);
+    const doneCenter = await centerY('#done');
     expect(doneHeight).toBe(mainHeight);
     expect(await buttonStyle('#done')).toEqual(startStyle);
+    expect(Math.abs(doneCenter - startCenter)).toBeLessThan(0.5);
 
     await page.locator('#done').click();
     await expect(page.locator('#finished')).toHaveClass(/active/);
@@ -78,9 +85,11 @@ test('main and side action button heights match across all screens', async ({ pa
     expect(finishedUndo).toBe(sideHeight);
     expect(finishedRestart).toBe(sideHeight);
 
+    expect(Math.abs(await centerY('#finished-edit') - doneCenter)).toBeLessThan(0.5);
     await page.locator('#finished-edit').click();
     const clearHeight = await page.locator('#clear').evaluate((el) => el.getBoundingClientRect().height);
     expect(clearHeight).toBe(sideHeight);
+    expect(Math.abs(await centerY('#ready') - doneCenter)).toBeLessThan(0.5);
 
     const now = new Date();
     const future = new Date(now.getTime() + 5 * 60 * 1000);
@@ -100,5 +109,6 @@ test('main and side action button heights match across all screens', async ({ pa
     expect(waitMain).toBe(mainHeight);
     expect(waitSide).toBe(sideHeight);
     expect(peek).toBe(sideHeight);
+    expect(Math.abs(await centerY('#wait-now') - doneCenter)).toBeLessThan(0.5);
   }
 });

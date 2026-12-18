@@ -37,7 +37,9 @@
     --icon-button-size: calc(var(--action-main-height) * 0.69);
     --corner-button-size: calc(var(--action-main-height) * 0.83);
     --edit-gap: calc(var(--action-main-height) * 0.345);
-    --list-chrome: calc(var(--action-main-height) * 3 + var(--edit-gap) * 2 + 6rem);
+    --stage-height: clamp(9rem, 26vh, 18rem);
+    --focus-gap: clamp(1.5rem, 6vh, 3rem);
+    --action-row-offset: 0px;
     --relax-accent: #f7c948;
     color-scheme: dark;
   }
@@ -187,6 +189,7 @@
   }
   .history-nav button:disabled:hover { background: transparent; color: var(--muted); }
   #list { position: relative; touch-action: pan-y; }
+  #list.active { flex: 1; justify-content: center; }
   .list-body {
     position: relative;
     display: flex;
@@ -214,8 +217,7 @@
     --ta-font: clamp(1.15rem, 2.4vw, 1.6rem);
     position: relative;
     width: 100%;
-    height: clamp(8rem, calc(100vh - var(--list-chrome)), 18rem);
-    height: clamp(8rem, calc(100dvh - var(--list-chrome)), 18rem);
+    height: max(4rem, calc(var(--stage-height) + var(--focus-gap) + var(--action-row-offset) * 2 - var(--action-main-height) - var(--edit-gap) * 2));
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -378,12 +380,12 @@
     flex: 1;
     justify-content: center;
     text-align: center;
-    gap: clamp(1.5rem, 6vh, 3rem);
+    gap: var(--focus-gap);
   }
   .task-slot {
     position: relative;
     width: 100%;
-    height: clamp(9rem, 26vh, 18rem);
+    height: var(--stage-height);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -726,12 +728,12 @@
   .all-done {
     flex: 1;
     justify-content: center;
-    gap: clamp(1.5rem, 6vh, 3rem);
+    gap: var(--focus-gap);
     text-align: center;
   }
   .finished-copy {
     width: 100%;
-    height: clamp(9rem, 26vh, 18rem);
+    height: var(--stage-height);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1028,6 +1030,7 @@
     align-items: center;
     justify-content: center;
     gap: 0.75rem;
+    transform: translateY(var(--action-row-offset));
   }
   .wait-actions button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
   .undo-toast,
@@ -1179,6 +1182,8 @@
     :root {
       --action-main-padding-x: 1.8rem;
       --action-main-font: 0.95rem;
+      --stage-height: clamp(8rem, 24vh, 16rem);
+      --action-row-offset: clamp(2rem, 9vh, 5rem);
     }
     .timer { flex-wrap: wrap; column-gap: 0.5rem; row-gap: 0.35rem; }
     .timer-time { order: 1; }
@@ -1203,17 +1208,15 @@
       pointer-events: none;
     }
     .shadow-line.done .wrap-mark { opacity: 0.35; }
-    .task-slot, .finished-copy { height: clamp(8rem, 24vh, 16rem); }
     #task { font-size: clamp(2.75rem, 14vw, 5rem); }
     #task[data-size="medium"] { font-size: clamp(2.25rem, 10.5vw, 4rem); }
     #task[data-size="long"] { font-size: clamp(1.9rem, 7.6vw, 3.5rem); }
-    .focus-actions { transform: translateY(clamp(2rem, 9vh, 5rem)); }
     #wait-alarm { gap: 0.4rem; }
   }
   @media (hover: none), (pointer: coarse) {
+    :root { --action-row-offset: clamp(2rem, 9vh, 5rem); }
     body.idle .timer { opacity: 1; }
     body.idle { cursor: auto; }
-    .focus-actions { transform: translateY(clamp(2rem, 9vh, 5rem)); }
   }
   @media (hover: hover) and (pointer: fine) {
     button:hover { background: var(--fg); color: var(--bg); }
