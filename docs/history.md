@@ -37,7 +37,7 @@ Now do this
 - Dot visualizer: one page per list run plus the live list; active page is a bright light dot, inactive pages are small dim dots. Always visible, including a single live dot before any history exists.
 - Up to 7 dots are shown in a sliding window centered around the active page for deep history.
 - The active pill follows swipe progress continuously between pages and animates to its settled page on commit/cancel.
-- Press and hold on the dot visualizer, then drag horizontally to scrub continuously across many runs at once; release snaps to the nearest page with CSS transitions.
+- Press and hold on the dot visualizer, then drag horizontally to scrub continuously across many runs at once (drag right toward newer/live pages, left toward older pages); full-card CSS slides transition between runs and release snaps to the nearest page.
 - Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`).
 - The summary/action row under the editor stays fixed while editor cards, labels, and dots animate; meta content swaps with a short CSS animation when a page commits.
 - When the live list has entered text, a small subtle `+` appears immediately to the right of the dots as an affordance for the swipe-left new-list gesture; it hides during gestures, in history views, and when the live editor is empty.

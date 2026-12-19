@@ -384,15 +384,38 @@
   }
   .list-body.swiping { background: var(--bg); }
   .list-body.swipe-animating { transition: transform 280ms cubic-bezier(.22,.8,.28,1); }
+  .list-body.scrub-forward,
+  .list-body.scrub-backward { background: var(--bg); }
   .list-body.scrub-forward { animation: scrub-forward 170ms cubic-bezier(.22,.8,.28,1); }
   .list-body.scrub-backward { animation: scrub-backward 170ms cubic-bezier(.22,.8,.28,1); }
   @keyframes scrub-forward {
-    from { opacity: 0.45; transform: translate3d(1rem, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    from { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
+    to { transform: translate3d(0, 0, 0); }
   }
   @keyframes scrub-backward {
-    from { opacity: 0.45; transform: translate3d(-1rem, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    from { transform: translate3d(calc(-100% - 1.25rem), 0, 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
+  .scrub-ghost {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--bg);
+    pointer-events: none;
+    contain: layout style;
+    will-change: transform;
+  }
+  .scrub-ghost.out-left { animation: scrub-ghost-out-left 170ms cubic-bezier(.22,.8,.28,1) forwards; }
+  .scrub-ghost.out-right { animation: scrub-ghost-out-right 170ms cubic-bezier(.22,.8,.28,1) forwards; }
+  @keyframes scrub-ghost-out-left {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(calc(-100% - 1.25rem), 0, 0); }
+  }
+  @keyframes scrub-ghost-out-right {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
   }
   .list-body.delete-drop { animation: page-delete-drop 210ms cubic-bezier(.4, 0, .8, .45) forwards; }
   @keyframes page-delete-drop {
@@ -551,10 +574,15 @@
     min-height: var(--action-main-height);
     margin: var(--edit-gap) 0 0;
   }
-  .editor-meta.meta-swap { animation: meta-swap 200ms cubic-bezier(.22,.8,.28,1); }
+  .editor-meta.meta-swap { animation: meta-swap 180ms ease; }
   @keyframes meta-swap {
-    from { opacity: 0.45; transform: translate3d(0, 0.25rem, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+  }
+  .list-head .label.text-swap { animation: label-swap 170ms ease; }
+  @keyframes label-swap {
+    from { opacity: 0.3; }
+    to { opacity: 1; }
   }
   .summary {
     flex: 1;
@@ -1140,7 +1168,8 @@
     .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
     .list-body.scrub-forward, .list-body.scrub-backward,
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
-    .editor-meta.meta-swap { animation: none !important; }
+    .scrub-ghost.out-left, .scrub-ghost.out-right,
+    .editor-meta.meta-swap, .list-head .label.text-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1807,6 +1836,7 @@
   let scrubState = null;
   let scrubCandidate = null;
   let scrubSettleTimer = 0;
+  let scrubAnimTimer = 0;
   let deletingPage = false;
   let deleteTimer = 0;
   let deleteCleanupTimer = 0;
@@ -3805,7 +3835,8 @@
     showHistoryUndo(removed, index, pos);
     deletingPage = true;
     const body = els.listBody;
-    body.classList.remove('scrub-forward', 'scrub-backward', 'delete-in-right', 'delete-in-left');
+    clearScrubAnimation();
+    body.classList.remove('delete-in-right', 'delete-in-left');
     void body.offsetWidth;
     body.classList.add('delete-drop');
     els.list.classList.add('gesture-active');
@@ -3826,6 +3857,7 @@
       void body.offsetWidth;
       body.classList.add(slideFromRight ? 'delete-in-right' : 'delete-in-left');
       animateMetaSwap();
+      animateLabelSwap();
       deleteCleanupTimer = setTimeout(() => {
         deleteCleanupTimer = 0;
         deletingPage = false;
@@ -4842,6 +4874,10 @@
   let swipeCandidate = null;
   let swipeState = null;
 
+  function stripCloneIds(clone) {
+    clone.removeAttribute('id');
+    for (const el of clone.querySelectorAll('[id]')) el.removeAttribute('id');
+  }
   function snapshotHeader() {
     return { label: els.listLabel.textContent };
   }
@@ -4853,6 +4889,12 @@
     row.classList.remove('meta-swap');
     void row.offsetWidth;
     row.classList.add('meta-swap');
+  }
+  function animateLabelSwap() {
+    const label = els.listLabel;
+    label.classList.remove('text-swap');
+    void label.offsetWidth;
+    label.classList.add('text-swap');
   }
   function snapshotMeta() {
     return {
@@ -4905,6 +4947,7 @@
     const targetPos = sourcePos + dir;
     const wantsNewList = sourcePos === 0 && dir < 0;
     if (wantsNewList && !state.tasks.length && !els.input.value.trim()) return;
+    clearScrubAnimation();
     const body = els.listBody;
     const rect = body.getBoundingClientRect();
     const width = Math.max(1, rect.width);
@@ -4917,7 +4960,6 @@
       body.style.transition = 'none';
       body.style.transform = 'translate3d(0, 0, 0)';
       body.classList.add('swiping');
-      body.classList.remove('scrub-forward', 'scrub-backward');
       els.list.classList.add('gesture-active');
       swipeState = {
         mode: 'pull',
@@ -4973,12 +5015,13 @@
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
+    const listRect = els.list.getBoundingClientRect();
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
-    clone.removeAttribute('id');
-    clone.style.top = `${body.offsetTop}px`;
-    clone.style.left = `${body.offsetLeft}px`;
+    stripCloneIds(clone);
+    clone.style.top = `${rect.top - listRect.top}px`;
+    clone.style.left = `${rect.left - listRect.left}px`;
     clone.style.width = `${width}px`;
     clone.style.transform = `translate3d(${dx}px, 0, 0)`;
     clone.style.transition = 'none';
@@ -5012,7 +5055,6 @@
     const gap2 = gap;
     body.style.transition = 'none';
     body.classList.add('swiping');
-    body.classList.remove('scrub-forward', 'scrub-backward');
     body.style.transform = `translate3d(${(dir > 0 ? -(width2 + gap2) : width2 + gap2) + dx}px, 0, 0)`;
     body.style.opacity = '0.75';
     els.list.classList.add('gesture-active');
@@ -5226,13 +5268,16 @@
     const sourceScroll = els.editor.scrollTop;
     const sourceHeader = snapshotHeader();
     const sourceMeta = snapshotMeta();
+    clearScrubAnimation();
+    const listRect = els.list.getBoundingClientRect();
+    const bodyRect = body.getBoundingClientRect();
     const clone = body.cloneNode(true);
     clone.classList.remove('swiping');
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
-    clone.removeAttribute('id');
-    clone.style.top = `${body.offsetTop}px`;
-    clone.style.left = `${body.offsetLeft}px`;
+    stripCloneIds(clone);
+    clone.style.top = `${bodyRect.top - listRect.top}px`;
+    clone.style.left = `${bodyRect.left - listRect.left + offset}px`;
     clone.style.width = `${width}px`;
     clone.style.transform = `translate3d(${-offset}px, 0, 0)`;
     clone.style.opacity = '1';
@@ -5289,24 +5334,56 @@
     }, duration + 20);
   }
   const SCRUB_PIXELS_PER_PAGE = 36;
+  function clearScrubAnimation() {
+    clearTimeout(scrubAnimTimer);
+    scrubAnimTimer = 0;
+    for (const ghost of els.list.querySelectorAll('.scrub-ghost')) ghost.remove();
+    els.listBody.classList.remove('scrub-forward', 'scrub-backward');
+  }
   function scrubRenderPage(s, page) {
     const previous = s.renderedPage;
     if (previous === page) {
       setHistoryDotsPosition(s.pos);
       return;
     }
+    const body = els.listBody;
+    const forward = page > previous;
+    clearScrubAnimation();
+    const sourceScroll = els.editor.scrollTop;
+    const listRect = els.list.getBoundingClientRect();
+    const bodyRect = body.getBoundingClientRect();
+    const clone = body.cloneNode(true);
+    clone.classList.add('scrub-ghost');
+    clone.setAttribute('aria-hidden', 'true');
+    stripCloneIds(clone);
+    clone.style.top = `${bodyRect.top - listRect.top}px`;
+    clone.style.left = `${bodyRect.left - listRect.left}px`;
+    clone.style.width = `${bodyRect.width}px`;
+    clone.style.height = `${bodyRect.height}px`;
+    if (sourceScroll) {
+      const cloneEditor = clone.querySelector('.editor');
+      if (cloneEditor) {
+        cloneEditor.style.overflow = 'hidden';
+        for (const child of cloneEditor.children) child.style.transform = `translate3d(0, ${-sourceScroll}px, 0)`;
+      }
+    }
     s.renderedPage = page;
     setHistoryPos(s.historyCount - page);
-    const body = els.listBody;
-    body.classList.remove('scrub-forward', 'scrub-backward');
-    void body.offsetWidth;
-    body.classList.add(page > previous ? 'scrub-forward' : 'scrub-backward');
+    body.classList.add(forward ? 'scrub-forward' : 'scrub-backward');
+    els.list.appendChild(clone);
+    clone.classList.add(forward ? 'out-left' : 'out-right');
     animateMetaSwap();
+    animateLabelSwap();
     els.historyDots.classList.remove('animating');
     setHistoryDotsPosition(s.pos);
+    scrubAnimTimer = setTimeout(() => {
+      scrubAnimTimer = 0;
+      clone.remove();
+      body.classList.remove('scrub-forward', 'scrub-backward');
+    }, 180);
   }
   function applyScrubAt(s, clientX) {
-    const raw = s.startPos - (clientX - s.startX) / SCRUB_PIXELS_PER_PAGE;
+    const raw = s.startPos + (clientX - s.startX) / SCRUB_PIXELS_PER_PAGE;
     const pos = Math.max(0, Math.min(s.total - 1, raw));
     s.pos = pos;
     const page = Math.round(pos);
@@ -5325,7 +5402,7 @@
     scrubSettleTimer = 0;
     els.historyDots.classList.remove('animating');
     els.list.style.removeProperty('--swipe-duration');
-    els.listBody.classList.remove('scrub-forward', 'scrub-backward');
+    clearScrubAnimation();
     scrubState = {
       id: e.pointerId,
       startX: e.clientX,
@@ -5351,7 +5428,7 @@
     const runs = loadHistoryStore().runs;
     const total = runs.length + 1;
     if (!cancelled) {
-      const raw = s.startPos - (e.clientX - s.startX) / SCRUB_PIXELS_PER_PAGE;
+      const raw = s.startPos + (e.clientX - s.startX) / SCRUB_PIXELS_PER_PAGE;
       s.pos = Math.max(0, Math.min(total - 1, raw));
     }
     const targetPage = cancelled
@@ -5366,11 +5443,6 @@
     }
     els.historyDots.classList.remove('scrubbing');
     els.list.classList.remove('gesture-active', 'scrubbing');
-    if (rerendered) {
-      setTimeout(() => els.listBody.classList.remove('scrub-forward', 'scrub-backward'), 190);
-    } else {
-      els.listBody.classList.remove('scrub-forward', 'scrub-backward');
-    }
     const dots = els.historyDots;
     dots.classList.remove('animating');
     setHistoryDotsPosition(s.pos);

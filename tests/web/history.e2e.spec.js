@@ -227,6 +227,7 @@ test('swiping left/right navigates history with finger-following preview', async
   const dx = Math.round(box.width * 0.55);
   const metaBefore = await page.locator('#editor-meta').boundingBox();
   const summaryBefore = await page.locator('#count').textContent();
+  const lineBefore = await page.locator('#shadows-inner .shadow-line').first().boundingBox();
   const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
     const target = type === 'pointerdown' ? document.getElementById('input') : window;
     target.dispatchEvent(new PointerEvent(type, {
@@ -281,6 +282,9 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.metaLeft).toBe(metaBefore.x);
   expect(during.readyLeft).toBeGreaterThan(metaBefore.x);
   expect(during.summary).toBe(summaryBefore);
+  const cloneLine = await page.locator('.swipe-clone .shadow-line').first().boundingBox();
+  expect(Math.abs(cloneLine.y - lineBefore.y)).toBeLessThan(0.05);
+  expect(Math.abs(cloneLine.x - (lineBefore.x + dx))).toBeLessThan(0.05);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await expect(page.locator('#history-dots')).toHaveClass(/animating/);
@@ -697,28 +701,34 @@ test('tap hold drag on the dot visualizer scrubs across many runs at once', asyn
   await fire('pointerdown', startX);
   await expect(page.locator('#history-dots')).toHaveClass(/scrubbing/);
   await expect(page.locator('#list')).toHaveClass(/gesture-active|scrubbing/);
-  await fire('pointermove', startX + 180);
+  await fire('pointermove', startX - 180);
   await expect.poll(async () => (await dotsState(page)).active).toBe(5);
   await expect(page.locator('#input')).toHaveValue('old task 6');
   expect(await dotsState(page)).toMatchObject({ active: 5, label: 'Past list, 6 of 11' });
   await expect(page.locator('#list-body')).toHaveClass(/scrub-backward/);
+  await expect(page.locator('.scrub-ghost')).toHaveCount(1);
+  await expect(page.locator('.scrub-ghost')).toHaveClass(/out-right/);
+  await expect(page.locator('.scrub-ghost')).toHaveCSS('animation-name', 'scrub-ghost-out-right');
   await expect(page.locator('#editor-meta')).toHaveClass(/meta-swap/);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 
-  await fire('pointermove', startX + 90);
+  await fire('pointermove', startX - 90);
   await expect.poll(async () => (await dotsState(page)).active).toBe(7.5);
   await expect(page.locator('#input')).toHaveValue('old task 9');
   expect(await dotsState(page)).toMatchObject({ label: 'Past list, 9 of 11' });
   await expect(page.locator('#list-body')).toHaveClass(/scrub-forward/);
+  await expect(page.locator('.scrub-ghost')).toHaveClass(/out-left/);
+  await expect(page.locator('.scrub-ghost')).toHaveCSS('animation-name', 'scrub-ghost-out-left');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 
-  await fire('pointerup', startX + 90);
+  await fire('pointerup', startX - 90);
   await expect(page.locator('#history-dots')).toHaveClass(/animating/);
   await expect.poll(async () => (await dotsState(page)).active).toBe(8);
   await expect(page.locator('#history-dots')).not.toHaveClass(/scrubbing/);
   await expect(page.locator('#list')).not.toHaveClass(/scrubbing|gesture-active/);
   await expect(page.locator('#input')).toHaveValue('old task 9');
   await expect.poll(() => page.locator('#history-dots').evaluate((el) => el.classList.contains('animating')), { timeout: 800 }).toBe(false);
+  await expect(page.locator('.scrub-ghost')).toHaveCount(0);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 });
 
