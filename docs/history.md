@@ -123,8 +123,7 @@ Key: `nowdothis.history.v1` in `localStorage` (text-only, small).
           "minutes": 30,
           "done": true,
           "actualSeconds": 1742,
-          "completedAt": 1765930800000,
-          "resets": 0
+          "completedAt": 1765930800000
         }
       ]
     }

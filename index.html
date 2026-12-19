@@ -1014,16 +1014,14 @@
   @media (prefers-reduced-motion: reduce) {
     #timer-alarm.ringing svg { animation: none; }
   }
-  #timer-reset { position: relative; z-index: 2; min-height: 32px; padding-left: 0.6rem; padding-right: 0.6rem; }
   .timer-clock, .timer-mini { cursor: pointer; }
   .timer-mini { display: none; line-height: 2rem; text-align: center; font-variant-numeric: tabular-nums; }
   .timer.compact { justify-content: center; gap: 0.45rem; flex-wrap: nowrap !important; }
-  .timer.compact > :not(.timer-mini):not(#timer-alarm):not(#timer-reset) { display: none !important; }
+  .timer.compact > :not(.timer-mini):not(#timer-alarm) { display: none !important; }
   .timer.compact:not(.alarm-on) #timer-alarm { display: none !important; }
   .timer.compact .timer-mini { display: block; }
   .timer.compact #timer-alarm,
-  .timer.compact .timer-mini,
-  .timer.compact #timer-reset { order: 0 !important; }
+  .timer.compact .timer-mini { order: 0 !important; }
   .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .timer-delta {
     color: var(--muted);
@@ -1045,7 +1043,6 @@
     55% { transform: scale(1.12); opacity: 1; }
     100% { transform: scale(1); opacity: 1; }
   }
-  .timer-resets { opacity: 0.6; white-space: nowrap; }
   .timer-of { opacity: 0.6; }
   .timer-of::before { content: " / "; }
   .timer-of:empty { display: none; }
@@ -1616,8 +1613,6 @@
     .timer-time { order: 1; }
     .timer-delta { order: 1; }
     .timer-clock { order: 2; margin-left: auto; min-width: 0; }
-    .timer-resets { order: 3; }
-    #timer-reset { order: 4; padding: 0.35rem 0.75rem; min-height: 34px; }
     .timer-track { order: 5; flex: 1 1 100%; }
     .corner { font-size: 0.75rem; gap: 0; }
     .corner-actions button { padding: 0.45rem 0.4rem; }
@@ -1667,8 +1662,6 @@
   </button>
   <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"><span id="timer-goal">00:00</span></span><span class="timer-of" id="timer-total"></span></span>
   <span class="timer-delta" id="timer-delta" hidden></span>
-  <span class="timer-resets" id="timer-resets" hidden></span>
-  <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
   <span class="timer-clock" id="timer-clock" role="button" tabindex="0" aria-label="Switch to compact clock"><span id="timer-now"></span><span class="timer-of" id="timer-end"></span><span class="timer-of" id="timer-all-end"></span></span>
   <span class="timer-mini" id="timer-mini" role="button" tabindex="0" aria-label="Show full timer"></span>
@@ -1884,8 +1877,8 @@
     taskSlot: $('task-slot'),
     meta: $('meta'), progress: $('progress'),
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
-    timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
-    timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
+    timerFill: $('timer-fill'), timerOf: $('timer-of'),
+    timerClock: $('timer-clock'), timerTotal: $('timer-total'),
     timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'), timerDelta: $('timer-delta'), splitFlash: $('split-flash'),
     timerNow: $('timer-now'), timerEnd: $('timer-end'), timerAllEnd: $('timer-all-end'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
@@ -3054,7 +3047,7 @@
     return startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
   }
   function taskElapsedSeconds(task, now) {
-    return (task.accumulatedSeconds || 0) + runElapsedSeconds(now);
+    return runElapsedSeconds(now);
   }
   function totalTaskMinutes() {
     return state.tasks.reduce((sum, t) => {
@@ -3119,8 +3112,6 @@
       const waitProgress = waitTotal > 0 ? Math.min(1, Math.max(0, (now - waitStartedAt) / waitTotal)) : 1;
       els.timerFill.style.transform = `scaleX(${waitProgress})`;
       els.timerFill.classList.remove('over');
-      els.timerReset.hidden = true;
-      els.timerResets.hidden = true;
       els.timerNow.textContent = nowLabel;
       els.timerEnd.textContent = shortTimeFmt.format(end);
       els.timerAllEnd.textContent = shortTimeFmt.format(allEnd);
@@ -3129,10 +3120,7 @@
     els.timerLabel.textContent = formatRemainingClock(goalSec * 1000 - elapsedMs);
     els.timerFill.style.transform = `scaleX(${Math.min(1, elapsed / goalSec)})`;
     els.timerFill.classList.toggle('over', elapsed > goalSec);
-    // reset is only offered once this run has reached its goal
     const finished = !!startedAt && elapsedMs >= goalSec * 1000;
-    els.timerReset.hidden = !finished;
-    els.timerReset.title = `Reset ${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)} timer`;
     if (startedAt && finished && !alarmFired) {
       alarmFired = true;
       state.alarmFired = true;
@@ -3143,9 +3131,6 @@
         triggerAlarm(message.title, message.body, alarmTag(fireAt));
       }
     }
-    const resets = task.resets || 0;
-    els.timerResets.hidden = resets === 0;
-    els.timerResets.textContent = resets === 1 ? '1 reset' : `${resets} resets`;
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
       const allEnd = new Date(projectEnd(state.tasks, end.getTime(), state.index + 1));
@@ -3237,16 +3222,6 @@
     clearTimeout(idleId);
     idleId = setTimeout(() => document.body.classList.add('idle'), 4000);
   }
-  els.timerReset.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const task = currentTask();
-    const now = Date.now();
-    if (!startedAt || runElapsedSeconds(now) < goalSec) return;
-    task.accumulatedSeconds = taskElapsedSeconds(task, now);
-    task.resets = (task.resets || 0) + 1;
-    save();
-    startTimer(task, false);
-  });
   document.addEventListener('pointermove', wake, { passive: true });
   document.addEventListener('pointerdown', wake, { passive: true });
   document.addEventListener('keydown', wake, { passive: true });
@@ -3671,10 +3646,6 @@
               out.start = Math.min(1439, Math.max(0, Math.round(t.start)));
             }
             if (t.skipWait) out.skipWait = 1;
-            if (typeof t.accumulatedSeconds === 'number' && Number.isFinite(t.accumulatedSeconds) && t.accumulatedSeconds >= 0) {
-              out.accumulatedSeconds = t.accumulatedSeconds;
-            }
-            if (Number.isInteger(t.resets) && t.resets > 0) out.resets = t.resets;
             if (t.done) {
               out.done = true;
               out.actualSeconds = typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) && t.actualSeconds >= 0
@@ -3852,7 +3823,6 @@
           done: !!t.done,
           actualSeconds: typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) && t.actualSeconds >= 0 ? t.actualSeconds : null,
           completedAt: typeof t.completedAt === 'number' && Number.isFinite(t.completedAt) ? t.completedAt : null,
-          resets: Number.isInteger(t.resets) && t.resets > 0 ? t.resets : 0,
         }))
       : [];
     const totalTasks = Number.isFinite(run.totalTasks) ? Math.max(0, Math.round(run.totalTasks)) : tasks.length;
@@ -3971,7 +3941,6 @@
       done: !!t.done,
       actualSeconds: typeof t.actualSeconds === 'number' && Number.isFinite(t.actualSeconds) ? t.actualSeconds : null,
       completedAt: typeof t.completedAt === 'number' && Number.isFinite(t.completedAt) ? t.completedAt : null,
-      resets: t.resets || 0,
     }));
     const completedTasks = tasks.filter((t) => t.done).length;
     const expectedMinutes = state.tasks.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
@@ -5055,8 +5024,7 @@
       state.runId = newId();
       state.runStartedAt = now;
     }
-    task.accumulatedSeconds = taskElapsedSeconds(task, now);
-    task.actualSeconds = task.accumulatedSeconds;
+    task.actualSeconds = taskElapsedSeconds(task, now);
     task.completedAt = now;
     task.done = true;
     freezeTimer();
@@ -5242,8 +5210,6 @@
       delete copy.done;
       delete copy.actualSeconds;
       delete copy.completedAt;
-      delete copy.accumulatedSeconds;
-      delete copy.resets;
       delete copy.skipWait;
       return copy;
     });

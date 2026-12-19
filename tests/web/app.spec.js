@@ -70,6 +70,7 @@ test('edit then start preserves remaining task time', async ({ page }) => {
   await page.locator('#ready').click();
   await expect(page.locator('#focus')).toHaveClass(/active/);
   await expect(page.locator('#timer-goal')).toHaveText('05:00');
+  expect(await page.locator('#timer-reset, #timer-resets').count()).toBe(0);
   await page.waitForTimeout(1200);
   const before = await page.locator('#timer-label').textContent();
   const toSeconds = (value) => {
