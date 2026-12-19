@@ -226,9 +226,12 @@ test('keyboard-shrunk mobile viewport keeps finished-list controls visible and t
   expect(metrics.body.top).toBe(0);
   expect(metrics.body.bottom).toBe(500);
   expect(metrics.editor.top).toBeGreaterThanOrEqual(0);
+  expect(metrics.editor.bottom - metrics.editor.top).toBeGreaterThan(250);
   expect(metrics.meta.bottom).toBeLessThanOrEqual(500);
   expect(metrics.ready.bottom).toBeLessThanOrEqual(500);
   expect(metrics.hitReady).toBe('ready');
+  await expect(page.locator('.corner')).toHaveCSS('visibility', 'hidden');
+  await expect(page.locator('.corner')).toHaveCSS('pointer-events', 'none');
   await page.locator('#ready').click();
   await expect(page.locator('#finished')).toHaveClass(/active/);
 });

@@ -147,13 +147,20 @@
   section.active { display: flex; flex-direction: column; align-items: center; }
   section.active.focus { flex: 1; justify-content: center; }
   html.keyboard-open main {
-    padding-top: max(0.75rem, env(safe-area-inset-top));
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    --kb-top: max(0.5rem, env(safe-area-inset-top));
+    --kb-bottom: 0.5rem;
+    padding-top: var(--kb-top);
+    padding-bottom: var(--kb-bottom);
   }
   html.keyboard-open #list {
-    --stage-height: clamp(6rem, 18vh, 10rem);
-    --focus-gap: clamp(1rem, 3vh, 1.5rem);
-    --action-row-offset: 0px;
+    --editor-height: max(4rem, calc(var(--app-height, 100dvh) - var(--kb-top) - var(--kb-bottom) - var(--action-main-height) * 2 - var(--edit-gap) * 2));
+  }
+  html.keyboard-open .corner {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(0, calc(100% + 2rem), 0);
+    transition: opacity 150ms ease, transform 180ms ease, visibility 0s linear 180ms;
   }
 
   /* ---- List mode ---- */
