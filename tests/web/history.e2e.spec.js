@@ -607,6 +607,10 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await page.locator('#history-delete').click();
   await expect(page.locator('#list-body')).toHaveClass(/delete-drop/);
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-drop');
+  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.42s');
+  await expect(page.locator('#history-undo')).toBeVisible();
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-up');
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.32s');
   await expect(page.locator('#input')).toHaveValue('old task 3');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
   await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });

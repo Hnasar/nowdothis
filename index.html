@@ -202,6 +202,14 @@
     border-color: var(--border-strong);
     color: var(--fg);
   }
+  #history-undo:not([hidden]) {
+    animation: history-undo-up 320ms cubic-bezier(.2, .9, .25, 1.12) both;
+  }
+  @keyframes history-undo-up {
+    0% { opacity: 0; transform: translate3d(0, 2.5rem, 0) scale(0.88); }
+    55% { opacity: 1; }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
   .editor-indicator {
     --dot-step: 0.75rem;
     --dot-pad: 0.5rem;
@@ -417,7 +425,7 @@
     from { transform: translate3d(0, 0, 0); }
     to { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
   }
-  .list-body.delete-drop { animation: page-delete-drop 210ms cubic-bezier(.4, 0, .8, .45) forwards; }
+  .list-body.delete-drop { animation: page-delete-drop 420ms cubic-bezier(.45, 0, .75, .3) forwards; }
   @keyframes page-delete-drop {
     from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     to { opacity: 0; transform: translate3d(0, 2.75rem, 0) scale(0.96); }
@@ -1180,6 +1188,7 @@
     .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
     .list-body.scrub-forward, .list-body.scrub-backward,
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
+    #history-undo:not([hidden]),
     .scrub-ghost.out-left, .scrub-ghost.out-right,
     .summary-ghost, .summary.summary-in, .list-head .label.text-swap { animation: none !important; }
     .screen-flash { display: none !important; }
@@ -3877,7 +3886,7 @@
         body.classList.remove('delete-in-right', 'delete-in-left');
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       }, reduced ? 0 : 300);
-    }, reduced ? 0 : 210);
+    }, reduced ? 0 : 420);
   }
 
   function historySummaryText(run) {
