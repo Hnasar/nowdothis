@@ -215,7 +215,6 @@
   }
   @keyframes history-undo-up {
     0% { opacity: 0; transform: translate3d(-50%, calc(100% + 4.5rem), 0) scale(0.92); }
-    25% { opacity: 1; }
     100% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
   }
   .editor-indicator {
@@ -433,10 +432,10 @@
     from { transform: translate3d(0, 0, 0); }
     to { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
   }
-  .list-body.delete-drop { animation: page-delete-drop 520ms cubic-bezier(.45, .05, .85, .35) forwards; }
+  .list-body.delete-drop { animation: page-delete-drop 520ms cubic-bezier(.4, 0, .75, .35) forwards; }
   @keyframes page-delete-drop {
     from { opacity: 1; transform: translate3d(0, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, calc(100vh + 100%), 0); }
+    to { opacity: 0; transform: translate3d(0, calc(100vh + 100%), 0); }
   }
   .list-body.delete-in-right { animation: page-delete-in-right 280ms cubic-bezier(.22, .8, .28, 1); }
   @keyframes page-delete-in-right {
@@ -1875,6 +1874,7 @@
   let deletingPage = false;
   let deleteTimer = 0;
   let deleteCleanupTimer = 0;
+  let pendingDeleteUndo = null;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
   function b64url(bytes) {
@@ -2466,7 +2466,7 @@
     if (els.list.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
-      if (deletingPage) cancelDeleteAnimation();
+      if (deletingPage) cancelDeleteAnimation(true);
       if (historyPos > 0) setHistoryPos(0);
       else els.ready.click();
       return true;
@@ -3853,14 +3853,17 @@
     save();
     renderList();
   }
-  function cancelDeleteAnimation() {
+  function cancelDeleteAnimation(showPendingUndo = false) {
     clearTimeout(deleteTimer);
     deleteTimer = 0;
     clearTimeout(deleteCleanupTimer);
     deleteCleanupTimer = 0;
     deletingPage = false;
+    const pending = pendingDeleteUndo;
+    pendingDeleteUndo = null;
     els.listBody.classList.remove('delete-drop', 'delete-in-right', 'delete-in-left');
     if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
+    if (showPendingUndo && pending) showHistoryUndo(pending.run, pending.index, pending.pos);
   }
   function deleteHistoryRun(run, pos) {
     if (deletingPage) return;
@@ -3869,7 +3872,7 @@
     if (index < 0) return;
     const [removed] = store.runs.splice(index, 1);
     saveHistoryStore(store);
-    showHistoryUndo(removed, index, pos);
+    pendingDeleteUndo = { run: removed, index, pos };
     deletingPage = true;
     const body = els.listBody;
     clearScrubAnimation();
@@ -3901,6 +3904,9 @@
       body.classList.add(slideFromRight ? 'delete-in-right' : 'delete-in-left');
       animateMetaCrossfade(metaGhost, 260);
       animateLabelSwap();
+      const undoData = pendingDeleteUndo;
+      pendingDeleteUndo = null;
+      if (undoData) showHistoryUndo(undoData.run, undoData.index, undoData.pos);
       deleteCleanupTimer = setTimeout(() => {
         deleteCleanupTimer = 0;
         deletingPage = false;

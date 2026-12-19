@@ -618,13 +618,14 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#list-body')).toHaveClass(/delete-drop/);
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-drop');
   await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.52s');
-  await expect(page.locator('#history-undo')).toBeVisible();
-  await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-up');
-  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.36s');
+  await expect(page.locator('#history-undo')).toBeHidden();
   await expect(page.locator('#input')).toHaveValue('old task 3');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
   await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-in-left');
+  await expect(page.locator('#history-undo')).toBeVisible();
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-up');
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.36s');
   await expect(page.locator('#input')).toHaveValue('old task 2');
   await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
   await expect.poll(async () => (await dotsState(page)).count).toBe(4);
@@ -632,6 +633,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
   await expect.poll(() => page.locator('#list-body').evaluate((el) => el.classList.contains('delete-in-left')), { timeout: 1000 }).toBe(false);
   await expect(page.locator('#list-body')).not.toHaveClass(/delete-drop|delete-in-left/);
+  await page.waitForTimeout(400);
   const undoBox = await page.locator('#history-undo').boundingBox();
   const toggleBox = await page.locator('#corner-toggle').boundingBox();
   const viewport = page.viewportSize();
