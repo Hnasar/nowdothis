@@ -263,8 +263,13 @@ test('swiping left/right navigates history with finger-following preview', async
       readyLeft: document.getElementById('ready').getBoundingClientRect().left,
       summary: document.getElementById('count').textContent,
       metaClone: document.querySelectorAll('.meta-clone').length,
-      metaCloneOpacity: parseFloat(document.querySelector('.meta-clone').style.opacity),
-      metaOpacity: parseFloat(document.getElementById('editor-meta').style.opacity),
+      metaRootOpacity: parseFloat(getComputedStyle(document.getElementById('editor-meta')).opacity),
+      toolsOpacity: parseFloat(getComputedStyle(document.querySelector('#editor-meta [data-meta="tools"]')).opacity),
+      cloneToolsOpacity: parseFloat(getComputedStyle(document.querySelector('.meta-clone [data-meta="tools"]')).opacity),
+      summaryOpacity: parseFloat(document.getElementById('count').style.opacity),
+      cloneSummaryOpacity: parseFloat(document.querySelector('.meta-clone .summary').style.opacity),
+      readyOpacity: parseFloat(document.getElementById('ready').style.opacity),
+      cloneReuseOpacity: parseFloat(document.querySelector('.meta-clone [data-meta="reuse"]').style.opacity),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -286,11 +291,18 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.readyLeft).toBeGreaterThan(metaBefore.x);
   expect(during.summary).toBe(summaryBefore);
   expect(during.metaClone).toBe(1);
-  expect(during.metaOpacity).toBeGreaterThan(0);
-  expect(during.metaOpacity).toBeLessThan(1);
-  expect(during.metaCloneOpacity).toBeGreaterThan(0);
-  expect(during.metaCloneOpacity).toBeLessThan(1);
-  expect(during.metaOpacity + during.metaCloneOpacity).toBeCloseTo(1, 2);
+  expect(during.metaRootOpacity).toBe(1);
+  expect(during.toolsOpacity).toBe(1);
+  expect(during.cloneToolsOpacity).toBe(0);
+  expect(during.summaryOpacity).toBeGreaterThan(0);
+  expect(during.summaryOpacity).toBeLessThan(1);
+  expect(during.cloneSummaryOpacity).toBeGreaterThan(0);
+  expect(during.cloneSummaryOpacity).toBeLessThan(1);
+  expect(during.summaryOpacity + during.cloneSummaryOpacity).toBeCloseTo(1, 2);
+  expect(during.readyOpacity).toBeGreaterThan(0);
+  expect(during.readyOpacity).toBeLessThan(1);
+  expect(during.cloneReuseOpacity).toBeGreaterThan(0);
+  expect(during.cloneReuseOpacity).toBeLessThan(1);
   const cloneLine = await page.locator('.swipe-clone .shadow-line').first().boundingBox();
   expect(Math.abs(cloneLine.y - lineBefore.y)).toBeLessThan(0.05);
   expect(Math.abs(cloneLine.x - (lineBefore.x + dx))).toBeLessThan(0.05);
@@ -509,6 +521,64 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   expect(await dotsState(page)).toMatchObject({ count: 2, active: 0, label: 'Past list, 1 of 2' });
 });
 
+test('stable bottom controls stay fully opaque while summary crossfades between past pages', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = [
+      { id: 'meta-a', startedAt: now - 30000, endedAt: now - 20000, completed: true, draft: 'older task', totalTasks: 1, completedTasks: 1, expectedMinutes: 5, actualSeconds: 300, tasks: [{ text: 'older task', minutes: 5, done: true, actualSeconds: 300, completedAt: now - 20000, resets: 0 }] },
+      { id: 'meta-b', startedAt: now - 10000, endedAt: now - 5000, completed: true, draft: 'newer task', totalTasks: 1, completedTasks: 1, expectedMinutes: 15, actualSeconds: 1200, tasks: [{ text: 'newer task', minutes: 15, done: true, actualSeconds: 1200, completedAt: now - 5000, resets: 0 }] },
+    ];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await swipe(page, 1);
+  await expect(page.locator('#input')).toHaveValue('newer task');
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.3);
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 41, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX + dx);
+  const mid = await page.evaluate(() => {
+    const real = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).opacity);
+    const cloneSel = (sel) => parseFloat(getComputedStyle(document.querySelector('.meta-clone ' + sel)).opacity);
+    return {
+      tools: real('#editor-meta [data-meta="tools"]'),
+      reuse: real('#editor-meta [data-meta="reuse"]'),
+      del: real('#editor-meta [data-meta="delete"]'),
+      cloneTools: cloneSel('[data-meta="tools"]'),
+      cloneReuse: cloneSel('[data-meta="reuse"]'),
+      cloneDel: cloneSel('[data-meta="delete"]'),
+      summary: parseFloat(document.getElementById('count').style.opacity),
+      cloneSummary: cloneSel('.summary'),
+    };
+  });
+  expect(mid.tools).toBe(1);
+  expect(mid.reuse).toBe(1);
+  expect(mid.del).toBe(1);
+  expect(mid.cloneTools).toBe(0);
+  expect(mid.cloneReuse).toBe(0);
+  expect(mid.cloneDel).toBe(0);
+  expect(mid.summary).toBeGreaterThan(0);
+  expect(mid.summary).toBeLessThan(1);
+  expect(mid.cloneSummary).toBeGreaterThan(0);
+  expect(mid.cloneSummary).toBeLessThan(1);
+  expect(mid.summary + mid.cloneSummary).toBeCloseTo(1, 2);
+  await fire('pointercancel', startX + dx);
+  await page.waitForTimeout(450);
+  await expect(page.locator('#input')).toHaveValue('newer task');
+  await expect(page.locator('#editor-meta [data-meta="tools"]')).toHaveCSS('opacity', '1');
+});
+
 test('dot visualizer windows many runs and animates with swipe progress', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
@@ -627,7 +697,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-up');
   await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.36s');
   await expect(page.locator('#input')).toHaveValue('old task 2');
-  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
+  await expect(page.locator('#editor-meta [data-meta="tools"]')).toHaveCSS('opacity', '1');
   await expect.poll(async () => (await dotsState(page)).count).toBe(4);
   expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Past list, 2 of 4' });
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
@@ -754,7 +824,8 @@ test('tap hold drag on the dot visualizer scrubs across many runs at once', asyn
   await expect(page.locator('.scrub-ghost')).toHaveCount(1);
   await expect(page.locator('.scrub-ghost')).toHaveClass(/out-right/);
   await expect(page.locator('.scrub-ghost')).toHaveCSS('animation-name', 'scrub-ghost-out-right');
-  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
+  await expect(page.locator('#editor-meta [data-meta="tools"]')).toHaveCSS('opacity', '1');
+  await expect(page.locator('#editor-meta [data-meta="reuse"]')).toHaveCSS('opacity', '1');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 
   await fire('pointermove', startX - 20);

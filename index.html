@@ -611,17 +611,13 @@
     margin: 0;
     pointer-events: none;
   }
-  .editor-meta.meta-ghost {
-    animation: meta-ghost-out var(--meta-fade-ms, 200ms) ease forwards;
-  }
-  .editor-meta.meta-in {
-    animation: meta-in var(--meta-fade-ms, 200ms) ease both;
-  }
-  @keyframes meta-ghost-out {
+  .meta-part-out { animation: meta-part-out var(--meta-fade-ms, 200ms) ease forwards; }
+  .meta-part-in { animation: meta-part-in var(--meta-fade-ms, 200ms) ease both; }
+  @keyframes meta-part-out {
     from { opacity: 1; }
     to { opacity: 0; }
   }
-  @keyframes meta-in {
+  @keyframes meta-part-in {
     from { opacity: 0; }
     to { opacity: 1; }
   }
@@ -1217,7 +1213,7 @@
     .list-body.undo-in-left, .list-body.undo-in-right,
     #history-undo:not([hidden]),
     .scrub-ghost.out-left, .scrub-ghost.out-right,
-    .editor-meta.meta-ghost, .editor-meta.meta-in, .list-head .label.text-swap { animation: none !important; }
+    .meta-part-out, .meta-part-in, .list-head .label.text-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1665,11 +1661,11 @@
     <div class="editor-meta" id="editor-meta">
       <p class="summary eyebrow" id="count"></p>
       <div class="meta-right">
-        <button id="clear" class="action-side" type="button" hidden>clear</button>
-        <button id="history-reuse" class="history-action" type="button" aria-label="Reuse list" title="Reuse list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
-        <button id="history-delete" class="history-action" type="button" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
-        <button id="ready" class="primary action-main" type="button">start</button>
-        <div class="tools">
+        <button id="clear" class="action-side" type="button" data-meta="clear" hidden>clear</button>
+        <button id="history-reuse" class="history-action" type="button" data-meta="reuse" aria-label="Reuse list" title="Reuse list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+        <button id="history-delete" class="history-action" type="button" data-meta="delete" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
+        <button id="ready" class="primary action-main" type="button" data-meta="ready">start</button>
+        <div class="tools" data-meta="tools">
           <details class="tool">
             <summary aria-label="Help" title="Help">?</summary>
             <div class="tool-panel">
@@ -3893,7 +3889,7 @@
     const body = els.listBody;
     clearScrubAnimation();
     clearMetaGhosts();
-    els.editorMeta.classList.remove('meta-in');
+    clearMetaPartStyles();
     body.classList.remove('delete-in-right', 'delete-in-left');
     void body.offsetWidth;
     body.classList.add('delete-drop');
@@ -4949,12 +4945,34 @@
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
   }
+  function metaElements(root) {
+    return {
+      summary: root.querySelector('.summary'),
+      ready: root.querySelector('[data-meta="ready"]'),
+      clear: root.querySelector('[data-meta="clear"]'),
+      reuse: root.querySelector('[data-meta="reuse"]'),
+      delete: root.querySelector('[data-meta="delete"]'),
+      tools: root.querySelector('[data-meta="tools"]'),
+    };
+  }
+  function clearMetaPartStyles() {
+    for (const el of els.editorMeta.querySelectorAll('.summary, [data-meta]')) {
+      el.classList.remove('meta-part-in', 'meta-part-out');
+      el.style.opacity = '';
+      el.style.transition = '';
+    }
+  }
   function cloneMetaRow(extraClass) {
     const clone = els.editorMeta.cloneNode(true);
     stripCloneIds(clone);
     clone.classList.remove('meta-in', 'meta-ghost', 'meta-clone');
     clone.classList.add(extraClass);
     clone.setAttribute('aria-hidden', 'true');
+    for (const el of clone.querySelectorAll('.summary, [data-meta], .meta-part-in, .meta-part-out')) {
+      el.classList.remove('meta-part-in', 'meta-part-out');
+      el.style.opacity = '';
+      el.style.transition = '';
+    }
     return clone;
   }
   function positionMetaClone(clone, metaRect, listRect) {
@@ -4965,18 +4983,104 @@
   function clearMetaGhosts() {
     for (const ghost of els.list.querySelectorAll('.meta-ghost, .meta-clone')) ghost.remove();
   }
+  function buildMetaFadeParts(metaClone) {
+    const real = metaElements(els.editorMeta);
+    const target = metaElements(metaClone);
+    const parts = [];
+    const hideClone = (el) => { if (el) el.style.opacity = '0'; };
+    hideClone(target.tools);
+    if (real.summary && target.summary) {
+      if (real.summary.textContent !== target.summary.textContent) {
+        real.summary.style.transition = 'none';
+        target.summary.style.transition = 'none';
+        target.summary.style.opacity = '0';
+        parts.push({ real: real.summary, clone: target.summary });
+      } else {
+        hideClone(target.summary);
+      }
+    }
+    for (const key of ['ready', 'clear', 'reuse', 'delete']) {
+      const r = real[key];
+      const t = target[key];
+      if (!r || !t) continue;
+      const oldVisible = !r.hidden;
+      const newVisible = !t.hidden;
+      if (oldVisible && newVisible) {
+        hideClone(t);
+      } else if (oldVisible && !newVisible) {
+        r.style.transition = 'none';
+        parts.push({ real: r, clone: null });
+      } else if (!oldVisible && newVisible) {
+        t.style.transition = 'none';
+        t.style.opacity = '0';
+        parts.push({ real: null, clone: t });
+      } else {
+        hideClone(t);
+      }
+    }
+    return parts;
+  }
+  function applyMetaParts(parts, progress) {
+    if (!parts) return;
+    const sourceOpacity = (1 - progress).toFixed(3);
+    const targetOpacity = progress.toFixed(3);
+    for (const part of parts) {
+      if (part.real) part.real.style.opacity = sourceOpacity;
+      if (part.clone) part.clone.style.opacity = targetOpacity;
+    }
+  }
+  function setMetaPartsTransition(parts) {
+    if (!parts) return;
+    const transition = 'opacity var(--swipe-duration) var(--swipe-ease)';
+    for (const part of parts) {
+      if (part.real) part.real.style.transition = transition;
+      if (part.clone) part.clone.style.transition = transition;
+    }
+  }
+  function finishMetaParts(parts, commit) {
+    if (!parts) return;
+    for (const part of parts) {
+      if (part.real) part.real.style.opacity = commit ? '0' : '1';
+      if (part.clone) part.clone.style.opacity = commit ? '1' : '0';
+    }
+  }
   function animateMetaCrossfade(ghost, duration = 190) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       ghost.remove();
-      els.editorMeta.classList.remove('meta-in');
       return;
     }
     for (const oldGhost of els.list.querySelectorAll('.meta-ghost')) oldGhost.remove();
     ghost.style.setProperty('--meta-fade-ms', `${duration}ms`);
     els.editorMeta.style.setProperty('--meta-fade-ms', `${duration}ms`);
-    els.editorMeta.classList.remove('meta-in');
-    void els.editorMeta.offsetWidth;
-    els.editorMeta.classList.add('meta-in');
+    const real = metaElements(els.editorMeta);
+    const old = metaElements(ghost);
+    clearMetaPartStyles();
+    if (real.summary && old.summary) {
+      if (old.summary.textContent !== real.summary.textContent) {
+        old.summary.classList.add('meta-part-out');
+        real.summary.classList.add('meta-part-in');
+      } else {
+        old.summary.style.opacity = '0';
+      }
+    }
+    if (old.tools) old.tools.style.opacity = '0';
+    for (const key of ['ready', 'clear', 'reuse', 'delete']) {
+      const r = real[key];
+      const o = old[key];
+      if (!r || !o) continue;
+      const oldVisible = !o.hidden;
+      const newVisible = !r.hidden;
+      if (oldVisible && newVisible) {
+        o.style.opacity = '0';
+      } else if (oldVisible && !newVisible) {
+        o.classList.add('meta-part-out');
+      } else if (!oldVisible && newVisible) {
+        o.style.opacity = '0';
+        r.classList.add('meta-part-in');
+      } else {
+        o.style.opacity = '0';
+      }
+    }
     els.list.appendChild(ghost);
     setTimeout(() => {
       if (ghost.isConnected) ghost.remove();
@@ -5097,7 +5201,7 @@
     const targetDot = runs.length - targetPos;
     const sourceScroll = els.editor.scrollTop;
     clearMetaGhosts();
-    els.editorMeta.classList.remove('meta-in');
+    clearMetaPartStyles();
     const sourceHeader = snapshotHeader();
     const sourceMeta = snapshotMeta();
     const head = els.listLabel.parentElement;
@@ -5119,13 +5223,10 @@
     const targetMeta = snapshotMeta();
     const metaClone = cloneMetaRow('meta-clone');
     positionMetaClone(metaClone, metaRect, listRect);
-    metaClone.style.opacity = '0';
-    metaClone.style.transition = 'none';
     els.list.appendChild(metaClone);
     restoreHeader(sourceHeader);
     restoreMeta(sourceMeta);
-    els.editorMeta.style.transition = 'none';
-    els.editorMeta.style.opacity = '1';
+    const metaParts = buildMetaFadeParts(metaClone);
     els.list.appendChild(clone);
     if (sourceScroll) {
       const cloneEditor = clone.querySelector('.editor');
@@ -5174,6 +5275,7 @@
       clone,
       labelClone,
       metaClone,
+      metaParts,
       lastX: e.clientX,
       prevX: candidate.prevX,
       lastT: performance.now(),
@@ -5229,10 +5331,7 @@
       els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
       s.labelClone.style.opacity = `${progress.toFixed(3)}`;
     }
-    if (s.metaClone) {
-      els.editorMeta.style.opacity = `${(1 - progress).toFixed(3)}`;
-      s.metaClone.style.opacity = `${progress.toFixed(3)}`;
-    }
+    applyMetaParts(s.metaParts, progress);
     setHistoryDotsPosition(s.sourceDot + (s.targetDot - s.sourceDot) * progress);
   }
   function finishSwipe(e, cancelled = false) {
@@ -5281,11 +5380,7 @@
       els.listLabel.style.transition = labelTransition;
       s.labelClone.style.transition = labelTransition;
     }
-    if (s.metaClone) {
-      const metaTransition = 'opacity var(--swipe-duration) var(--swipe-ease)';
-      els.editorMeta.style.transition = metaTransition;
-      s.metaClone.style.transition = metaTransition;
-    }
+    if (s.metaParts) setMetaPartsTransition(s.metaParts);
     const dots = els.historyDots;
     dots.classList.remove('animating');
     void dots.offsetWidth;
@@ -5301,10 +5396,7 @@
         els.listLabel.style.opacity = '0';
         s.labelClone.style.opacity = '1';
       }
-      if (s.metaClone) {
-        els.editorMeta.style.opacity = '0';
-        s.metaClone.style.opacity = '1';
-      }
+      finishMetaParts(s.metaParts, true);
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
       s.clone.style.opacity = '1';
@@ -5314,10 +5406,7 @@
         els.listLabel.style.opacity = '1';
         s.labelClone.style.opacity = '0';
       }
-      if (s.metaClone) {
-        els.editorMeta.style.opacity = '1';
-        s.metaClone.style.opacity = '0';
-      }
+      finishMetaParts(s.metaParts, false);
     }
     setTimeout(() => {
       if (commit) {
@@ -5334,8 +5423,7 @@
         updateHistoryDots();
         els.listLabel.textContent = s.targetHeader.label;
         restoreMeta(s.targetMeta);
-        els.editorMeta.style.transition = '';
-        els.editorMeta.style.opacity = '';
+        clearMetaPartStyles();
         if (s.metaClone) s.metaClone.remove();
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       } else {
@@ -5345,8 +5433,7 @@
         body.classList.remove('swiping');
         setHistoryPos(s.sourcePos);
         restoreMeta(s.sourceMeta);
-        els.editorMeta.style.transition = '';
-        els.editorMeta.style.opacity = '';
+        clearMetaPartStyles();
         if (s.metaClone) s.metaClone.remove();
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
@@ -5390,7 +5477,7 @@
     const sourceMeta = snapshotMeta();
     clearScrubAnimation();
     clearMetaGhosts();
-    els.editorMeta.classList.remove('meta-in');
+    clearMetaPartStyles();
     const listRect = els.list.getBoundingClientRect();
     const bodyRect = body.getBoundingClientRect();
     const metaRect = els.editorMeta.getBoundingClientRect();
@@ -5413,13 +5500,10 @@
     const targetMeta = snapshotMeta();
     const metaClone = cloneMetaRow('meta-clone');
     positionMetaClone(metaClone, metaRect, listRect);
-    metaClone.style.opacity = '0';
-    metaClone.style.transition = 'none';
     els.list.appendChild(metaClone);
     restoreHeader(sourceHeader);
     restoreMeta(sourceMeta);
-    els.editorMeta.style.transition = 'none';
-    els.editorMeta.style.opacity = '1';
+    const metaParts = buildMetaFadeParts(metaClone);
     body.style.transition = 'none';
     body.style.transform = `translate3d(${track - offset}px, 0, 0)`;
     body.style.opacity = '0.75';
@@ -5442,15 +5526,12 @@
     void body.offsetWidth;
     clone.style.transition = 'transform var(--swipe-duration) var(--swipe-ease), opacity var(--swipe-duration) var(--swipe-ease)';
     body.style.transition = 'transform var(--swipe-duration) var(--swipe-ease), opacity var(--swipe-duration) var(--swipe-ease)';
-    const metaTransition = 'opacity var(--swipe-duration) var(--swipe-ease)';
-    els.editorMeta.style.transition = metaTransition;
-    metaClone.style.transition = metaTransition;
+    setMetaPartsTransition(metaParts);
     clone.style.transform = `translate3d(${-track}px, 0, 0)`;
     clone.style.opacity = '0.75';
     body.style.transform = 'translate3d(0, 0, 0)';
     body.style.opacity = '1';
-    els.editorMeta.style.opacity = '0';
-    metaClone.style.opacity = '1';
+    finishMetaParts(metaParts, true);
     setTimeout(() => {
       body.style.transition = '';
       body.style.transform = '';
@@ -5465,8 +5546,7 @@
       updateHistoryDots();
       els.listLabel.textContent = targetHeader.label;
       restoreMeta(targetMeta);
-      els.editorMeta.style.transition = '';
-      els.editorMeta.style.opacity = '';
+      clearMetaPartStyles();
       metaClone.remove();
       if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
     }, duration + 20);
@@ -5604,7 +5684,7 @@
     const body = els.listBody;
     clearScrubAnimation();
     clearMetaGhosts();
-    els.editorMeta.classList.remove('meta-in');
+    clearMetaPartStyles();
     const listRect = els.list.getBoundingClientRect();
     const bodyRect = body.getBoundingClientRect();
     const metaRect = els.editorMeta.getBoundingClientRect();
