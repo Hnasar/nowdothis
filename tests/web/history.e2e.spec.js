@@ -617,10 +617,10 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await page.locator('#history-delete').click();
   await expect(page.locator('#list-body')).toHaveClass(/delete-drop/);
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-drop');
-  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.42s');
+  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.52s');
   await expect(page.locator('#history-undo')).toBeVisible();
   await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-up');
-  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.32s');
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.36s');
   await expect(page.locator('#input')).toHaveValue('old task 3');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
   await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });
@@ -632,6 +632,16 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
   await expect.poll(() => page.locator('#list-body').evaluate((el) => el.classList.contains('delete-in-left')), { timeout: 1000 }).toBe(false);
   await expect(page.locator('#list-body')).not.toHaveClass(/delete-drop|delete-in-left/);
+  const undoBox = await page.locator('#history-undo').boundingBox();
+  const toggleBox = await page.locator('#corner-toggle').boundingBox();
+  const viewport = page.viewportSize();
+  expect(undoBox).not.toBeNull();
+  expect(toggleBox).not.toBeNull();
+  expect(Math.abs((undoBox.x + undoBox.width / 2) - viewport.width / 2)).toBeLessThan(1);
+  const undoCenterY = undoBox.y + undoBox.height / 2;
+  const toggleCenterY = toggleBox.y + toggleBox.height / 2;
+  expect(Math.abs(undoCenterY - toggleCenterY)).toBeLessThan(1);
+  await expect(page.locator('#history-undo')).toHaveCSS('position', 'fixed');
 });
 
 test('little + hints at the new-list gesture only when the live list has text', async ({ page }) => {
