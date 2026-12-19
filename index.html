@@ -51,6 +51,8 @@
     --focus-gap: clamp(1.5rem, 6vh, 3rem);
     --action-row-offset: 0px;
     --relax-accent: #f7c948;
+    --pace-ahead: #46d980;
+    --pace-behind: #ff6b5e;
     color-scheme: dark;
   }
   /* no-JS fallback: follow the OS until the theme button sets an explicit choice */
@@ -61,6 +63,8 @@
       --muted: #6b6b6b;
       --line: #e2e2e2;
       --relax-accent: #c98a00;
+      --pace-ahead: #15803d;
+      --pace-behind: #c0392b;
       color-scheme: light;
     }
   }
@@ -70,6 +74,8 @@
     --muted: #6b6b6b;
     --line: #e2e2e2;
     --relax-accent: #c98a00;
+    --pace-ahead: #15803d;
+    --pace-behind: #c0392b;
     color-scheme: light;
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -1019,6 +1025,26 @@
   .timer.compact .timer-mini,
   .timer.compact #timer-reset { order: 0 !important; }
   .timer-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .timer-delta {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    padding: 0.05rem 0.42rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+  }
+  .timer-delta.ahead { color: var(--pace-ahead); }
+  .timer-delta.behind { color: var(--pace-behind); }
+  .timer-delta.even { color: var(--muted); }
+  .timer-delta.pulse { animation: pace-pulse 420ms cubic-bezier(.22,.8,.28,1); }
+  @keyframes pace-pulse {
+    0% { transform: scale(0.86); opacity: 0.5; }
+    55% { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
   .timer-resets { opacity: 0.6; white-space: nowrap; }
   .timer-of { opacity: 0.6; }
   .timer-of::before { content: " / "; }
@@ -1104,6 +1130,16 @@
     letter-spacing: 0.04em;
     text-align: center;
   }
+  .finished-delta {
+    margin: 0.4rem 0 0;
+    font-size: 0.86rem;
+    letter-spacing: 0.06em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .finished-delta.ahead { color: var(--pace-ahead); }
+  .finished-delta.behind { color: var(--pace-behind); }
+  .finished-delta.even { color: var(--muted); }
   .finished-actions { position: relative; display: flex; gap: 0.75rem; align-items: center; justify-content: center; }
   #finished-undo { position: absolute; right: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   #finished-restart { position: absolute; left: calc(100% + 0.75rem); top: 50%; transform: translateY(-50%); white-space: nowrap; }
@@ -1240,7 +1276,9 @@
     .list-body.undo-in-left, .list-body.undo-in-right,
     #history-undo:not([hidden]),
     .scrub-ghost.out-left, .scrub-ghost.out-right,
-    .meta-part-out, .meta-part-in, .list-head .label.text-swap { animation: none !important; }
+    .meta-part-out, .meta-part-in, .list-head .label.text-swap,
+    .timer-delta.pulse, .split-flash:not([hidden]) { animation: none !important; }
+    .split-flash:not([hidden]) { opacity: 1; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -1399,6 +1437,37 @@
   .edit-focus { left: calc(100% + 0.75rem); border-color: var(--border-default); }
   .undo-toast:not([hidden]) { animation: undo-in 140ms ease; }
   @keyframes undo-in { from { opacity: 0; } }
+  .split-flash {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 0.55rem);
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.22rem 0.65rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0);
+  }
+  .split-flash.ahead { color: var(--pace-ahead); }
+  .split-flash.behind { color: var(--pace-behind); }
+  .split-flash:not([hidden]) { animation: split-flash 1800ms cubic-bezier(.22,.8,.28,1) both; }
+  @keyframes split-flash {
+    0% { opacity: 0; transform: translate3d(-50%, 0.5rem, 0) scale(0.9); }
+    12% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+    72% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(-50%, -0.6rem, 0) scale(0.96); }
+  }
 
   .tools {
     display: flex;
@@ -1545,6 +1614,7 @@
     }
     .timer { flex-wrap: wrap; column-gap: 0.5rem; row-gap: 0.35rem; }
     .timer-time { order: 1; }
+    .timer-delta { order: 1; }
     .timer-clock { order: 2; margin-left: auto; min-width: 0; }
     .timer-resets { order: 3; }
     #timer-reset { order: 4; padding: 0.35rem 0.75rem; min-height: 34px; }
@@ -1596,6 +1666,7 @@
     </svg>
   </button>
   <span class="timer-time"><span id="timer-label">00:00</span><span class="timer-of" id="timer-of"><span id="timer-goal">00:00</span></span><span class="timer-of" id="timer-total"></span></span>
+  <span class="timer-delta" id="timer-delta" hidden></span>
   <span class="timer-resets" id="timer-resets" hidden></span>
   <button id="timer-reset" type="button" hidden>reset</button>
   <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
@@ -1724,6 +1795,7 @@
       </div>
     </div>
     <div class="focus-actions" id="focus-actions">
+      <span class="split-flash" id="split-flash" role="status" aria-live="polite" hidden></span>
       <button id="undo-toast" class="undo-toast action-side" type="button" hidden>undo</button>
       <button id="done" class="action-main" type="button">done</button>
       <button id="edit-focus" class="edit-focus action-side" type="button">edit</button>
@@ -1739,6 +1811,7 @@
     <div class="finished-copy">
       <h1>All done!</h1>
       <div class="finished-stats" id="finished-stats" hidden></div>
+      <div class="finished-delta" id="finished-delta" hidden></div>
     </div>
     <div class="finished-actions focus-actions">
       <button id="finished-undo" class="action-side" type="button">undo</button>
@@ -1805,7 +1878,7 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     list: $('list'), focus: $('focus'), finished: $('finished'),
-    finishedStats: $('finished-stats'), finishedUndo: $('finished-undo'),
+    finishedStats: $('finished-stats'), finishedDelta: $('finished-delta'), finishedUndo: $('finished-undo'),
     finishedEdit: $('finished-edit'), finishedRestart: $('finished-restart'),
     editor: $('editor'), input: $('input'), ready: $('ready'), clear: $('clear'), task: $('task'), taskText: $('task-text'), done: $('done'),
     taskSlot: $('task-slot'),
@@ -1813,7 +1886,7 @@
     count: $('count'), theme: $('theme'), timer: $('timer'), timerLabel: $('timer-label'),
     timerFill: $('timer-fill'), timerReset: $('timer-reset'), timerOf: $('timer-of'),
     timerClock: $('timer-clock'), timerResets: $('timer-resets'), timerTotal: $('timer-total'),
-    timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'),
+    timerGoal: $('timer-goal'), timerAlarm: $('timer-alarm'), timerMini: $('timer-mini'), timerDelta: $('timer-delta'), splitFlash: $('split-flash'),
     timerNow: $('timer-now'), timerEnd: $('timer-end'), timerAllEnd: $('timer-all-end'),
     share: $('share'), shareMsg: $('share-msg'), qr: $('qr'), sharePop: $('share-pop'),
     settingsBtn: $('settings-btn'), settingsModal: $('settings-modal'), settingsClose: $('settings-close'),
@@ -2916,6 +2989,65 @@
     if (over <= 0) return '00:00';
     return `-${pad(Math.floor(over / 60))}:${pad(over % 60)}`;
   }
+  function plannedSecondsForTask(task) {
+    return Math.max(1, Math.round(((task && task.minutes) || defaultMinutes) * 60));
+  }
+  function actualSecondsForPace(task) {
+    return task && typeof task.actualSeconds === 'number' && Number.isFinite(task.actualSeconds)
+      ? Math.max(0, task.actualSeconds)
+      : plannedSecondsForTask(task);
+  }
+  function completedPace(tasks = state.tasks) {
+    let delta = 0;
+    let done = 0;
+    for (const raw of tasks) {
+      const task = typeof raw === 'string' ? parseLine(raw) : raw;
+      if (!task || !task.done) continue;
+      done++;
+      delta += plannedSecondsForTask(task) - actualSecondsForPace(task);
+    }
+    return { delta, done };
+  }
+  function formatPaceDelta(seconds) {
+    const rounded = Math.round(seconds);
+    const abs = Math.abs(rounded);
+    const h = Math.floor(abs / 3600);
+    const m = Math.floor((abs % 3600) / 60);
+    const s = abs % 60;
+    const body = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    return `${rounded > 0 ? '+' : rounded < 0 ? '-' : '±'}${body}`;
+  }
+  function paceClass(delta) {
+    return delta > 0 ? 'ahead' : delta < 0 ? 'behind' : 'even';
+  }
+  function paceWord(delta) {
+    return delta > 0 ? 'ahead' : delta < 0 ? 'behind' : 'on pace';
+  }
+  function updateTimerPace() {
+    const { delta, done } = completedPace();
+    const target = els.timerDelta;
+    if (!done) {
+      target.hidden = true;
+      target.textContent = '';
+      target.className = 'timer-delta';
+      target.removeAttribute('aria-label');
+      return;
+    }
+    const text = formatPaceDelta(delta);
+    const cls = paceClass(delta);
+    target.hidden = false;
+    if (target.textContent !== text) target.textContent = text;
+    const classes = `timer-delta ${cls}${target.classList.contains('pulse') ? ' pulse' : ''}`;
+    if (target.className !== classes) target.className = classes;
+    target.setAttribute('aria-label', `${text} ${paceWord(delta)}`);
+  }
+  function pulseTimerDelta() {
+    updateTimerPace();
+    if (els.timerDelta.hidden) return;
+    els.timerDelta.classList.remove('pulse');
+    void els.timerDelta.offsetWidth;
+    els.timerDelta.classList.add('pulse');
+  }
   const shortTimeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
   const shortTimeFmtSec = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
   function runElapsedSeconds(now) {
@@ -2958,6 +3090,7 @@
     return parts.join(' ');
   }
   function renderTimer() {
+    updateTimerPace();
     const now = Date.now();
     const nowParts = timeParts(now);
     const nowLabel = nowParts.period ? `${nowParts.time} ${nowParts.period}` : nowParts.time;
@@ -3560,8 +3693,17 @@
       }, 0);
       els.finishedStats.textContent = `expected ${formatTotalMinutes(expectedMins)} / actual ${formatTotalMinutes(actualMins)}`;
       els.finishedStats.hidden = false;
+      const pace = completedPace(state.tasks);
+      if (pace.done) {
+        els.finishedDelta.textContent = `${formatPaceDelta(pace.delta)} ${paceWord(pace.delta)}`;
+        els.finishedDelta.className = `finished-delta ${paceClass(pace.delta)}`;
+        els.finishedDelta.hidden = false;
+      } else {
+        els.finishedDelta.hidden = true;
+      }
     } else {
       els.finishedStats.hidden = true;
+      els.finishedDelta.hidden = true;
     }
   }
 
@@ -3571,6 +3713,7 @@
       if (key === 'focus') el.classList.toggle('focus', key === name);
     }
     if (name === 'finished') renderFinished();
+    if (name !== 'focus') hideSplitFlash();
     els.meta.hidden = name !== 'focus';
     if (name === 'list' || name === 'finished') hideUndoToast();
     document.body.classList.toggle('focus-mode', name === 'focus');
@@ -4588,6 +4731,7 @@
       show('finished');
       return;
     }
+    hideSplitFlash();
     clearTimeout(shuffleId);
     els.focus.classList.remove('celebrating');
     els.focus.classList.remove('quick');
@@ -4878,8 +5022,31 @@
     state.index = nextOpenIndex(state.index + 1);
     save();
     if (state.index >= state.tasks.length) archiveCurrentRun(true);
+    return plannedSecondsForTask(task) - actualSecondsForPace(task);
   }
 
+  let splitFlashTimeout = 0;
+  function hideSplitFlash() {
+    clearTimeout(splitFlashTimeout);
+    splitFlashTimeout = 0;
+    els.splitFlash.hidden = true;
+    els.splitFlash.className = 'split-flash';
+  }
+  function showSplitFlash(delta) {
+    clearTimeout(splitFlashTimeout);
+    splitFlashTimeout = 0;
+    const rounded = Math.round(delta);
+    els.splitFlash.hidden = true;
+    els.splitFlash.className = `split-flash ${paceClass(rounded)}`;
+    els.splitFlash.textContent = formatPaceDelta(rounded);
+    els.splitFlash.setAttribute('aria-label', `Task ${formatPaceDelta(rounded)} ${paceWord(rounded)}`);
+    void els.splitFlash.offsetWidth;
+    els.splitFlash.hidden = false;
+    splitFlashTimeout = setTimeout(() => {
+      splitFlashTimeout = 0;
+      els.splitFlash.hidden = true;
+    }, 1900);
+  }
   let undoTimeout = 0;
   let waitUndo = null;
   function hideUndoToast() {
@@ -4921,6 +5088,7 @@
     clearTimeout(shuffleId);
     shuffleId = 0;
     lastDoneAt = 0;
+    hideSplitFlash();
     hideUndoToast();
     if (state.index <= 0) return;
     const wasFinished = state.index >= state.tasks.length;
@@ -4949,7 +5117,7 @@
     if (waiting || shuffleId) return;
     if (!els.focus.classList.contains('active')) return;
     if (state.index >= state.tasks.length) return;
-    completeCurrentTask();
+    const splitDelta = completeCurrentTask();
     if (state.index < state.tasks.length) leaveTaskGhost();
     showUndoToast();
     els.done.blur();
@@ -4959,6 +5127,8 @@
       return;
     }
     renderFocus();
+    showSplitFlash(splitDelta);
+    pulseTimerDelta();
     clearTimeout(shuffleId);
     shuffleId = setTimeout(() => { shuffleId = 0; }, 260);
   });

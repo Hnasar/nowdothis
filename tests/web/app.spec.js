@@ -88,6 +88,78 @@ test('edit then start preserves remaining task time', async ({ page }) => {
   expect(toSeconds(before) - toSeconds(after)).toBeLessThanOrEqual(2);
 });
 
+test('speedrun pace tracks cumulative delta, split flashes, and final result', async ({ page }) => {
+  const parsePace = (value) => {
+    const trimmed = value.trim();
+    if (trimmed[0] === '±') return 0;
+    const sign = trimmed[0] === '-' ? -1 : 1;
+    const parts = trimmed.slice(1).split(':').map(Number);
+    const seconds = parts.reduce((acc, part) => acc * 60 + part, 0);
+    return sign * seconds;
+  };
+  const formatPace = (value) => {
+    const rounded = Math.round(value);
+    const abs = Math.abs(rounded);
+    const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : '±';
+    const h = Math.floor(abs / 3600);
+    const m = Math.floor((abs % 3600) / 60);
+    const sec = abs % 60;
+    const body = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+    return `${sign}${body}`;
+  };
+  const paceState = async (locator) => {
+    const text = (await locator.textContent()).trim();
+    const value = parsePace(text.split(/\s+/)[0]);
+    return {
+      text,
+      value,
+      cls: value > 0 ? 'ahead' : value < 0 ? 'behind' : 'even',
+      word: value > 0 ? 'ahead' : value < 0 ? 'behind' : 'on pace',
+    };
+  };
+
+  await page.locator('#input').fill('first - 5s\nsecond - 1s\nthird - 5s');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-delta')).toBeHidden();
+  await expect(page.locator('#split-flash')).toBeHidden();
+
+  await page.locator('#done').click();
+  await expect(page.locator('#split-flash')).toBeVisible();
+  await expect(page.locator('#split-flash')).toHaveClass(/ahead/);
+  await expect(page.locator('#split-flash')).toHaveCSS('animation-name', 'split-flash');
+  const split1 = await paceState(page.locator('#split-flash'));
+  expect(split1.value).toBeGreaterThan(0);
+  await expect(page.locator('#timer-delta')).toBeVisible();
+  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
+  await expect(page.locator('#timer-delta')).toHaveClass(/pulse/);
+  const cumulative1 = await paceState(page.locator('#timer-delta'));
+  expect(cumulative1.value).toBe(split1.value);
+  expect(cumulative1.text).toBe(formatPace(split1.value));
+
+  await page.waitForTimeout(2200);
+  await page.locator('#done').click();
+  await expect(page.locator('#split-flash')).toHaveClass(/behind/);
+  const split2 = await paceState(page.locator('#split-flash'));
+  expect(split2.value).toBeLessThan(0);
+  const cumulative2 = await paceState(page.locator('#timer-delta'));
+  expect(cumulative2.value).toBe(split1.value + split2.value);
+  expect(cumulative2.text).toBe(formatPace(cumulative2.value));
+  expect(await page.locator('#timer-delta').evaluate((el, cls) => el.classList.contains(cls), cumulative2.cls)).toBe(true);
+
+  await page.waitForTimeout(350);
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  const finishedDelta = await paceState(page.locator('#finished-delta'));
+  await expect(page.locator('#finished-delta')).toBeVisible();
+  // Third task was completed immediately, so its split is positive and added to the cumulative result.
+  expect(finishedDelta.value).toBeGreaterThan(0);
+  expect(finishedDelta.value).toBeGreaterThan(cumulative2.value);
+  expect(finishedDelta.text).toBe(`${formatPace(finishedDelta.value)} ${finishedDelta.word}`);
+  await expect(page.locator('#finished-delta')).toHaveClass(new RegExp(finishedDelta.cls));
+  await expect(page.locator('#timer-delta')).toBeHidden();
+});
+
 test('rapid resize events are debounced before refitting task text', async ({ page }) => {
   await page.locator('#input').fill('a very long task that needs to wrap across multiple lines on the focus screen for fitting');
   await page.locator('#ready').click();
