@@ -520,6 +520,7 @@
     transition: border-color 120ms ease;
   }
   .editor:focus-within { border-color: var(--border-strong); }
+  .editor.readonly-view:focus-within { border-color: var(--border-subtle); }
   textarea {
     position: relative;
     z-index: 1;
@@ -3955,6 +3956,9 @@
 
   function renderHistoryRun(run) {
     els.input.readOnly = true;
+    els.input.tabIndex = -1;
+    els.input.inputMode = 'none';
+    els.editor.classList.add('readonly-view');
     els.input.value = run.draft;
     els.input.blur();
     els.editor.scrollTop = 0;
@@ -4011,6 +4015,9 @@
     const text = editorTextFromState();
     state.draft = text;
     els.input.readOnly = false;
+    els.input.removeAttribute('tabindex');
+    els.input.inputMode = 'text';
+    els.editor.classList.remove('readonly-view');
     els.input.value = text;
     els.listLabel.textContent = 'Now do this';
     els.historyReuse.hidden = true;
@@ -4631,6 +4638,12 @@
     save();
   }
   els.input.addEventListener('input', handleInput);
+  els.input.addEventListener('pointerdown', (e) => {
+    if (historyPos > 0) e.preventDefault();
+  });
+  els.input.addEventListener('focus', () => {
+    if (historyPos > 0) els.input.blur();
+  });
   els.waitAlarm.addEventListener('click', toggleWaitAlarm);
   els.timerAlarm.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -4725,7 +4738,7 @@
     const top = Math.round(vv ? vv.offsetTop : 0);
     const root = document.documentElement;
     const active = document.activeElement;
-    const editing = !!active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable);
+    const editing = !!active && !active.readOnly && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable);
     if (height >= viewportBaseHeight - 80) {
       keyboardArmed = false;
       if (!editing && window.innerHeight > 0) viewportBaseHeight = Math.max(height, window.innerHeight);

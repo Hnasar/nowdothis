@@ -323,6 +323,16 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#count')).toHaveText(/planned 1m\s+actual 0m/);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaBefore.x);
 
+  // Tapping a read-only past list must not focus its textarea or shift the viewport.
+  const pastY = (await page.locator('#list-body').boundingBox()).y;
+  const pastBorder = await page.locator('#editor').evaluate((el) => getComputedStyle(el).borderColor);
+  await page.locator('#input').click({ position: { x: 60, y: 40 } });
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => document.activeElement.id)).not.toBe('input');
+  expect((await page.locator('#list-body').boundingBox()).y).toBe(pastY);
+  expect(await page.locator('#editor').evaluate((el) => getComputedStyle(el).borderColor)).toBe(pastBorder);
+  expect(await page.locator('#input').evaluate((el) => ({ tabIndex: el.tabIndex, inputMode: el.inputMode }))).toEqual({ tabIndex: -1, inputMode: 'none' });
+
   await fire('pointerdown', startX);
   await fire('pointermove', startX - dx);
   await fire('pointerup', startX - dx);

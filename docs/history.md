@@ -156,7 +156,7 @@ Key: `nowdothis.history.v1` in `localStorage` (text-only, small).
 - Dot visualizer is a visual `role="img"` indicator with an `aria-label` describing the current page; it does not steal focus or intercept touches.
 - Dots sit in the existing gap between editor and summary row without shifting editor/action layout.
 - Context label uses `aria-live="polite"` so screen readers announce entering/leaving history.
-- Past view `readonly` textarea preserves selectable/inspectable text; no accidental keyboard edits.
+- Past view `readonly` textarea is non-focusable (`tabindex="-1"`, `inputmode="none"`, pointer focus prevented) so tapping a past list on mobile cannot open a keyboard, focus-scroll, or shift the viewport.
 - Mobile: dots stay centered under the editor with no horizontal overflow at 320px.
 - Reduced-motion users see instant view changes (no slide/dot animation); optional subtle fade allowed otherwise.
 
