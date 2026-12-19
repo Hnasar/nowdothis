@@ -574,13 +574,20 @@
     min-height: var(--action-main-height);
     margin: var(--edit-gap) 0 0;
   }
-  .editor-meta.meta-out { animation: meta-out 130ms ease forwards; }
-  @keyframes meta-out {
+  .editor-meta { position: relative; }
+  .summary-ghost {
+    position: absolute;
+    z-index: 1;
+    margin: 0;
+    pointer-events: none;
+    animation: summary-out 130ms ease forwards;
+  }
+  .summary.summary-in { animation: summary-in 160ms ease 0.03s both; }
+  @keyframes summary-out {
     from { opacity: 1; }
     to { opacity: 0; }
   }
-  .editor-meta.meta-in { animation: meta-in 170ms ease; }
-  @keyframes meta-in {
+  @keyframes summary-in {
     from { opacity: 0; }
     to { opacity: 1; }
   }
@@ -1174,7 +1181,7 @@
     .list-body.scrub-forward, .list-body.scrub-backward,
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
     .scrub-ghost.out-left, .scrub-ghost.out-right,
-    .editor-meta.meta-out, .editor-meta.meta-in, .list-head .label.text-swap { animation: none !important; }
+    .summary-ghost, .summary.summary-in, .list-head .label.text-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -3844,12 +3851,12 @@
     body.classList.remove('delete-in-right', 'delete-in-left');
     void body.offsetWidth;
     body.classList.add('delete-drop');
-    fadeMetaOut();
     els.list.classList.add('gesture-active');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const slideFromRight = index === 0;
     deleteTimer = setTimeout(() => {
       deleteTimer = 0;
+      const previousSummary = els.count.textContent;
       const runs = loadHistoryStore().runs;
       if (!runs.length) {
         historyPos = 0;
@@ -3862,7 +3869,7 @@
       body.classList.remove('delete-drop');
       void body.offsetWidth;
       body.classList.add(slideFromRight ? 'delete-in-right' : 'delete-in-left');
-      animateMetaIn();
+      animateSummarySwap(previousSummary);
       animateLabelSwap();
       deleteCleanupTimer = setTimeout(() => {
         deleteCleanupTimer = 0;
@@ -4890,17 +4897,27 @@
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
   }
-  function fadeMetaOut() {
-    const row = els.editorMeta;
-    row.classList.remove('meta-in', 'meta-out');
-    void row.offsetWidth;
-    row.classList.add('meta-out');
-  }
-  function animateMetaIn() {
-    const row = els.editorMeta;
-    row.classList.remove('meta-out', 'meta-in');
-    void row.offsetWidth;
-    row.classList.add('meta-in');
+  function animateSummarySwap(previousText) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const summary = els.count;
+    const nextText = summary.textContent;
+    if (previousText && previousText !== nextText) {
+      const rect = summary.getBoundingClientRect();
+      const metaRect = els.editorMeta.getBoundingClientRect();
+      const ghost = document.createElement('p');
+      ghost.className = 'summary eyebrow summary-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.textContent = previousText;
+      ghost.style.left = `${rect.left - metaRect.left}px`;
+      ghost.style.top = `${rect.top - metaRect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      els.editorMeta.appendChild(ghost);
+      ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
+      setTimeout(() => ghost.remove(), 220);
+    }
+    summary.classList.remove('summary-in');
+    void summary.offsetWidth;
+    summary.classList.add('summary-in');
   }
   function animateLabelSwap() {
     const label = els.listLabel;
@@ -4926,10 +4943,10 @@
     els.historyDelete.hidden = meta.deleteHidden;
     els.historyUndo.hidden = meta.undoHidden;
   }
-  function swapMeta(meta, animate = false) {
+  function swapMeta(meta) {
+    const previousSummary = els.count.textContent;
     restoreMeta(meta);
-    if (animate) animateMetaIn();
-    else els.editorMeta.classList.remove('meta-out', 'meta-in');
+    animateSummarySwap(previousSummary);
   }
   function startSwipeCandidate(e) {
     if (swipeState || swipeCandidate || scrubState || scrubCandidate || deletingPage) return;
@@ -5199,7 +5216,6 @@
     dots.classList.add('animating');
     setHistoryDotsPosition(commit ? s.targetDot : s.sourceDot);
     if (commit) {
-      fadeMetaOut();
       const outX = s.dir > 0 ? track : -track;
       s.clone.style.transform = `translate3d(${outX}px, 0, 0)`;
       s.clone.style.opacity = '0.75';
@@ -5233,7 +5249,7 @@
         restoreHeader(s.targetHeader);
         updateHistoryDots();
         els.listLabel.textContent = s.targetHeader.label;
-        swapMeta(s.targetMeta, true);
+        swapMeta(s.targetMeta);
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       } else {
         body.style.transition = '';
@@ -5304,7 +5320,6 @@
     const targetMeta = snapshotMeta();
     restoreHeader(sourceHeader);
     restoreMeta(sourceMeta);
-    fadeMetaOut();
     body.style.transition = 'none';
     body.style.transform = `translate3d(${track - offset}px, 0, 0)`;
     body.style.opacity = '0.75';
@@ -5344,7 +5359,7 @@
       restoreHeader(targetHeader);
       updateHistoryDots();
       els.listLabel.textContent = targetHeader.label;
-      swapMeta(targetMeta, true);
+      swapMeta(targetMeta);
       if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
     }, duration + 20);
   }
@@ -5383,11 +5398,12 @@
       }
     }
     s.renderedPage = page;
+    const previousSummary = els.count.textContent;
     setHistoryPos(s.historyCount - page);
     body.classList.add(forward ? 'scrub-forward' : 'scrub-backward');
     els.list.appendChild(clone);
     clone.classList.add(forward ? 'out-left' : 'out-right');
-    animateMetaIn();
+    animateSummarySwap(previousSummary);
     animateLabelSwap();
     els.historyDots.classList.remove('animating');
     setHistoryDotsPosition(s.pos);
