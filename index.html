@@ -3410,8 +3410,13 @@
       if (dur && dur.rest) body = dur.rest;
       if (!body) return;
       const task = { text: body, minutes: dur ? dur.minutes : null };
-      if (start != null) { task.start = start; pendingAnchor = null; }
-      else if (pendingAnchor != null && !done) { task.start = pendingAnchor; pendingAnchor = null; }
+      if (!done && pendingAnchor != null) {
+        task.start = pendingAnchor;
+        pendingAnchor = null;
+      } else if (start != null) {
+        task.start = start;
+        pendingAnchor = null;
+      }
       if (done) {
         task.done = true;
         if (actualSeconds != null) task.actualSeconds = actualSeconds;
@@ -3456,11 +3461,47 @@
     const pendingTimed = tasks.filter((t) => t && !t.done && t.start != null);
     if (!pendingTimed.length) return false;
     const now = new Date(nowMs);
-    const nowMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-    if (pendingTimed.some((t) => t.start > nowMins)) return false;
+    const currentMinute = now.getHours() * 60 + now.getMinutes();
+    const nowMins = currentMinute + now.getSeconds() / 60;
+    if (pendingTimed.some((t) => t.start >= currentMinute)) return false;
     const last = pendingTimed[pendingTimed.length - 1];
     const endMins = last.start + (last.minutes || defaultMinutes);
     return endMins <= nowMins;
+  }
+
+  function insertNowAnchorText(text, nowMs = Date.now()) {
+    const entries = parseDocument(text).filter((e) => e.task);
+    const tasks = entries.map((e) => e.task);
+    const firstPendingIndex = tasks.findIndex((t) => !t.done);
+    if (firstPendingIndex < 0) return text;
+    const firstPending = tasks[firstPendingIndex];
+    const now = new Date(nowMs);
+    const currentMinute = now.getHours() * 60 + now.getMinutes();
+    const nowMins = currentMinute + now.getSeconds() / 60;
+    if (firstPending.start != null && firstPending.start > nowMins) return text;
+    const hasDoneBefore = tasks.slice(0, firstPendingIndex).some((t) => t.done);
+    const overdueTimedFirst = firstPending.start != null;
+    const rollTomorrow = shouldRollTimedToTomorrow(tasks, nowMs);
+    if (!overdueTimedFirst && !hasDoneBefore && !rollTomorrow) return text;
+    const lineIndex = entries[firstPendingIndex].line;
+    const lines = text.split('\n');
+    const token = fmtTimeToken(currentMinute);
+    const previous = lines[lineIndex - 1];
+    if (previous !== undefined) {
+      const trimmed = previous.trim();
+      const previousHeader = trimmed ? parseTimeToken(trimmed) : null;
+      if (previousHeader != null) {
+        if (previousHeader === currentMinute) return text;
+        if (previousHeader < currentMinute) {
+          const indent = previous.match(/^\s*/)[0];
+          const trailing = previous.slice(indent.length + trimmed.length);
+          lines[lineIndex - 1] = `${indent}${token}${trailing}`;
+          return lines.join('\n');
+        }
+      }
+    }
+    lines.splice(lineIndex, 0, token);
+    return lines.join('\n');
   }
 
   function scheduleTimeline(tasks, fromMs, fromIndex = 0) {
@@ -5143,6 +5184,14 @@
       clearTimeout(shuffleId);
       shuffleId = 0;
       stopTimer();
+    }
+    const editText = editorTextFromState();
+    const anchoredText = insertNowAnchorText(editText);
+    if (anchoredText !== editText) {
+      els.input.value = anchoredText;
+      state.draft = anchoredText;
+      syncTasksFromInput();
+      save();
     }
     renderList();
     if (keepStartedAt) {

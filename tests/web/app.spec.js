@@ -242,6 +242,88 @@ test('scheduled intervals continue after a done timed task and never show second
   for (const interval of intervals) expect(interval).not.toMatch(/\d+:\d+:\d+/);
 });
 
+test('editing mid-day inserts the current time between completed and pending tasks', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('first - 5\nsecond - 10\nthird - 15');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('second');
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const input = page.locator('#input');
+  const lines = (await input.inputValue()).split('\n');
+  expect(lines[0]).toMatch(/^\[x\] first - 5 took /);
+  expect(lines[1]).toBe('2:30pm');
+  expect(lines[2]).toBe('second - 10');
+  expect(lines[3]).toBe('third - 15');
+  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('2:30');
+  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('2:40');
+  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('2:40');
+  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('2:55');
+  await expect(page.locator('#count')).toContainText('planned 25m');
+  await expect(page.locator('#count')).toContainText('until 2:55 PM');
+
+  // Entering edit again in the same minute must not duplicate the anchor line.
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const again = (await input.inputValue()).split('\n');
+  expect(again.filter((line) => line === '2:30pm')).toHaveLength(1);
+});
+
+test('editing mid-day anchors overdue timed tasks to now instead of rolling to tomorrow', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('[x] 9am: Plan - 15 took 15m\n11am: Commute - 60\nLunch - 30\nMerge - 60');
+  await page.locator('#ready').click();
+  await expect(page.locator('#wait-edit')).toBeVisible();
+  await page.locator('#wait-edit').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const lines = (await page.locator('#input').inputValue()).split('\n');
+  expect(lines[0]).toMatch(/^\[x\] 9am/);
+  expect(lines[1]).toBe('2:30pm');
+  expect(lines[2]).toBe('11am: Commute - 60');
+  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('2:30');
+  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('3:30');
+  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('3:30');
+  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('4:00');
+  await expect(page.locator('.shadow-line').nth(4).locator('.shadow-time')).toContainText('4:00');
+  await expect(page.locator('.shadow-line').nth(4).locator('.shadow-time')).toContainText('5:00');
+  await expect(page.locator('#count')).toContainText('planned 2h30m');
+  await expect(page.locator('#count')).toContainText('until 5:00 PM');
+});
+
+test('editing mid-day leaves a future timed first task anchored and does not touch fresh untimed lists', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('[x] 9am: Plan - 15 took 15m\n4pm: Meeting - 30\nFollowup - 30');
+  await page.locator('#ready').click();
+  await expect(page.locator('#wait-edit')).toBeVisible();
+  await page.locator('#wait-edit').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  expect(await page.locator('#input').inputValue()).toBe('[x] 9am: Plan - 15 took 15m\n4pm: Meeting - 30\nFollowup - 30');
+  await expect(page.locator('.shadow-line').nth(1).locator('.shadow-time')).toContainText('4:00');
+  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('4:30');
+  await expect(page.locator('#count')).toContainText('until 5:00 PM');
+
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('first - 5\nsecond - 5');
+  const original = await page.locator('#input').inputValue();
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  expect(await page.locator('#input').inputValue()).toBe(original);
+});
+
 test('page itself cannot scroll or be dragged vertically', async ({ page }) => {
   await page.locator('#input').fill(Array.from({ length: 30 }, (_, i) => `task ${i + 1}`).join('\n'));
   const overflow = await page.evaluate(() => ({
