@@ -447,6 +447,20 @@
     from { opacity: 0; transform: translate3d(-2.5rem, 0, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
+  .scrub-ghost.undo-ghost.out-left,
+  .scrub-ghost.undo-ghost.out-right { animation-duration: 230ms; }
+  .list-body.undo-in-left,
+  .list-body.undo-in-right { background: var(--bg); }
+  .list-body.undo-in-left { animation: page-undo-in-left 230ms cubic-bezier(.22, .8, .28, 1); }
+  .list-body.undo-in-right { animation: page-undo-in-right 230ms cubic-bezier(.22, .8, .28, 1); }
+  @keyframes page-undo-in-left {
+    from { transform: translate3d(calc(-100% - 1.25rem), 0, 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
+  @keyframes page-undo-in-right {
+    from { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
   .swipe-clone {
     position: absolute;
     z-index: 5;
@@ -1200,6 +1214,7 @@
     .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
     .list-body.scrub-forward, .list-body.scrub-backward,
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
+    .list-body.undo-in-left, .list-body.undo-in-right,
     #history-undo:not([hidden]),
     .scrub-ghost.out-left, .scrub-ghost.out-right,
     .editor-meta.meta-ghost, .editor-meta.meta-in, .list-head .label.text-swap { animation: none !important; }
@@ -1871,6 +1886,7 @@
   let scrubCandidate = null;
   let scrubSettleTimer = 0;
   let scrubAnimTimer = 0;
+  let undoAnimTimer = 0;
   let deletingPage = false;
   let deleteTimer = 0;
   let deleteCleanupTimer = 0;
@@ -5459,8 +5475,10 @@
   function clearScrubAnimation() {
     clearTimeout(scrubAnimTimer);
     scrubAnimTimer = 0;
+    clearTimeout(undoAnimTimer);
+    undoAnimTimer = 0;
     for (const ghost of els.list.querySelectorAll('.scrub-ghost')) ghost.remove();
-    els.listBody.classList.remove('scrub-forward', 'scrub-backward');
+    els.listBody.classList.remove('scrub-forward', 'scrub-backward', 'undo-in-left', 'undo-in-right');
   }
   function scrubRenderPage(s, page) {
     const previous = s.renderedPage;
@@ -5582,6 +5600,54 @@
       els.list.style.removeProperty('--swipe-duration');
     }, 280);
   }
+  function animateUndoRestore(targetPos, currentPageIndex, targetDot) {
+    const body = els.listBody;
+    clearScrubAnimation();
+    clearMetaGhosts();
+    els.editorMeta.classList.remove('meta-in');
+    const listRect = els.list.getBoundingClientRect();
+    const bodyRect = body.getBoundingClientRect();
+    const metaRect = els.editorMeta.getBoundingClientRect();
+    const metaGhost = cloneMetaRow('meta-ghost');
+    positionMetaClone(metaGhost, metaRect, listRect);
+    const sourceScroll = els.editor.scrollTop;
+    const ghost = body.cloneNode(true);
+    ghost.classList.add('scrub-ghost', 'undo-ghost');
+    ghost.setAttribute('aria-hidden', 'true');
+    stripCloneIds(ghost);
+    ghost.style.top = `${bodyRect.top - listRect.top}px`;
+    ghost.style.left = `${bodyRect.left - listRect.left}px`;
+    ghost.style.width = `${bodyRect.width}px`;
+    ghost.style.height = `${bodyRect.height}px`;
+    if (sourceScroll) {
+      const cloneEditor = ghost.querySelector('.editor');
+      if (cloneEditor) {
+        cloneEditor.style.overflow = 'hidden';
+        for (const child of cloneEditor.children) child.style.transform = `translate3d(0, ${-sourceScroll}px, 0)`;
+      }
+    }
+    const enterFromLeft = targetDot < currentPageIndex;
+    setHistoryPos(targetPos);
+    els.list.appendChild(ghost);
+    ghost.classList.add(enterFromLeft ? 'out-right' : 'out-left');
+    body.classList.add(enterFromLeft ? 'undo-in-left' : 'undo-in-right');
+    animateMetaCrossfade(metaGhost, 230);
+    animateLabelSwap();
+    const dots = els.historyDots;
+    dots.classList.remove('animating');
+    setHistoryDotsPosition(currentPageIndex);
+    void dots.offsetWidth;
+    els.list.style.setProperty('--swipe-duration', '230ms');
+    dots.classList.add('animating');
+    setHistoryDotsPosition(targetDot);
+    undoAnimTimer = setTimeout(() => {
+      undoAnimTimer = 0;
+      ghost.remove();
+      body.classList.remove('undo-in-left', 'undo-in-right');
+      dots.classList.remove('animating');
+      els.list.style.removeProperty('--swipe-duration');
+    }, 250);
+  }
   els.historyDots.addEventListener('pointerdown', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('.history-dots-window')) return;
     if (e.cancelable) e.preventDefault();
@@ -5680,16 +5746,28 @@
     cancelDeleteAnimation();
     const { run, index, pos } = historyUndoState;
     hideHistoryUndo();
+    const beforeRuns = loadHistoryStore().runs;
+    const currentRunId = historyPos > 0 ? beforeRuns[beforeRuns.length - historyPos]?.id : null;
     const store = loadHistoryStore();
     if (!store.runs.some((r) => r.id === run.id)) {
       store.runs.splice(Math.min(index, store.runs.length), 0, run);
       saveHistoryStore(store);
     }
-    updateHistoryDots();
-    if (els.list.classList.contains('active')) {
-      const runs = loadHistoryStore().runs;
-      if (runs.length) setHistoryPos(Math.min(pos, runs.length));
+    const runs = loadHistoryStore().runs;
+    if (!els.list.classList.contains('active')) {
+      updateHistoryDots();
+      return;
     }
+    const targetPos = Math.min(pos, runs.length);
+    const restoredIndex = runs.findIndex((r) => r.id === run.id);
+    const currentPageIndex = currentRunId == null ? runs.length : runs.findIndex((r) => r.id === currentRunId);
+    const targetDot = runs.length - targetPos;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        restoredIndex < 0 || currentPageIndex < 0 || restoredIndex === currentPageIndex) {
+      setHistoryPos(targetPos);
+      return;
+    }
+    animateUndoRestore(targetPos, currentPageIndex, targetDot);
   });
   document.addEventListener('keydown', (e) => {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;

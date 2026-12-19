@@ -644,6 +644,22 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   const toggleCenterY = toggleBox.y + toggleBox.height / 2;
   expect(Math.abs(undoCenterY - toggleCenterY)).toBeLessThan(1);
   await expect(page.locator('#history-undo')).toHaveCSS('position', 'fixed');
+
+  await page.locator('#history-undo').click();
+  await expect(page.locator('#history-undo')).toBeHidden();
+  await expect(page.locator('#list-body')).toHaveClass(/undo-in-right/);
+  await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-undo-in-right');
+  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.23s');
+  await expect(page.locator('.undo-ghost')).toHaveCount(1);
+  await expect(page.locator('.undo-ghost')).toHaveClass(/out-left/);
+  await expect(page.locator('.undo-ghost')).toHaveCSS('animation-duration', '0.23s');
+  await expect(page.locator('#history-dots')).toHaveClass(/animating/);
+  await expect(page.locator('#input')).toHaveValue('old task 3');
+  await page.waitForTimeout(320);
+  await expect(page.locator('.undo-ghost')).toHaveCount(0);
+  await expect(page.locator('#list-body')).not.toHaveClass(/undo-in-right/);
+  await expect(page.locator('#history-dots')).not.toHaveClass(/animating/);
+  expect(await dotsState(page)).toMatchObject({ count: 5, active: 2, label: 'Past list, 3 of 5' });
 });
 
 test('little + hints at the new-list gesture only when the live list has text', async ({ page }) => {
