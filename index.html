@@ -432,10 +432,17 @@
     from { transform: translate3d(0, 0, 0); }
     to { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
   }
-  .list-body.delete-drop { animation: page-delete-drop 520ms cubic-bezier(.4, 0, .75, .35) forwards; }
+  .list-body.delete-drop {
+    animation: page-delete-drop 520ms cubic-bezier(.4, 0, .75, .35) forwards,
+               page-delete-fade 520ms linear forwards;
+  }
   @keyframes page-delete-drop {
-    from { opacity: 1; transform: translate3d(0, 0, 0); }
-    to { opacity: 0; transform: translate3d(0, calc(100vh + 100%), 0); }
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(0, calc(100vh + 100%), 0); }
+  }
+  @keyframes page-delete-fade {
+    from { opacity: 1; }
+    to { opacity: 0; }
   }
   .list-body.delete-in-right { animation: page-delete-in-right 280ms cubic-bezier(.22, .8, .28, 1); }
   @keyframes page-delete-in-right {
