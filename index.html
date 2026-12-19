@@ -574,9 +574,14 @@
     min-height: var(--action-main-height);
     margin: var(--edit-gap) 0 0;
   }
-  .editor-meta.meta-swap { animation: meta-swap 180ms ease; }
-  @keyframes meta-swap {
-    from { opacity: 0.45; }
+  .editor-meta.meta-out { animation: meta-out 130ms ease forwards; }
+  @keyframes meta-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  .editor-meta.meta-in { animation: meta-in 170ms ease; }
+  @keyframes meta-in {
+    from { opacity: 0; }
     to { opacity: 1; }
   }
   .list-head .label.text-swap { animation: label-swap 170ms ease; }
@@ -1169,7 +1174,7 @@
     .list-body.scrub-forward, .list-body.scrub-backward,
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
     .scrub-ghost.out-left, .scrub-ghost.out-right,
-    .editor-meta.meta-swap, .list-head .label.text-swap { animation: none !important; }
+    .editor-meta.meta-out, .editor-meta.meta-in, .list-head .label.text-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -3839,6 +3844,7 @@
     body.classList.remove('delete-in-right', 'delete-in-left');
     void body.offsetWidth;
     body.classList.add('delete-drop');
+    fadeMetaOut();
     els.list.classList.add('gesture-active');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const slideFromRight = index === 0;
@@ -3856,7 +3862,7 @@
       body.classList.remove('delete-drop');
       void body.offsetWidth;
       body.classList.add(slideFromRight ? 'delete-in-right' : 'delete-in-left');
-      animateMetaSwap();
+      animateMetaIn();
       animateLabelSwap();
       deleteCleanupTimer = setTimeout(() => {
         deleteCleanupTimer = 0;
@@ -4884,11 +4890,17 @@
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
   }
-  function animateMetaSwap() {
+  function fadeMetaOut() {
     const row = els.editorMeta;
-    row.classList.remove('meta-swap');
+    row.classList.remove('meta-in', 'meta-out');
     void row.offsetWidth;
-    row.classList.add('meta-swap');
+    row.classList.add('meta-out');
+  }
+  function animateMetaIn() {
+    const row = els.editorMeta;
+    row.classList.remove('meta-out', 'meta-in');
+    void row.offsetWidth;
+    row.classList.add('meta-in');
   }
   function animateLabelSwap() {
     const label = els.listLabel;
@@ -4916,7 +4928,8 @@
   }
   function swapMeta(meta, animate = false) {
     restoreMeta(meta);
-    if (animate) animateMetaSwap();
+    if (animate) animateMetaIn();
+    else els.editorMeta.classList.remove('meta-out', 'meta-in');
   }
   function startSwipeCandidate(e) {
     if (swipeState || swipeCandidate || scrubState || scrubCandidate || deletingPage) return;
@@ -5186,6 +5199,7 @@
     dots.classList.add('animating');
     setHistoryDotsPosition(commit ? s.targetDot : s.sourceDot);
     if (commit) {
+      fadeMetaOut();
       const outX = s.dir > 0 ? track : -track;
       s.clone.style.transform = `translate3d(${outX}px, 0, 0)`;
       s.clone.style.opacity = '0.75';
@@ -5290,6 +5304,7 @@
     const targetMeta = snapshotMeta();
     restoreHeader(sourceHeader);
     restoreMeta(sourceMeta);
+    fadeMetaOut();
     body.style.transition = 'none';
     body.style.transform = `translate3d(${track - offset}px, 0, 0)`;
     body.style.opacity = '0.75';
@@ -5372,7 +5387,7 @@
     body.classList.add(forward ? 'scrub-forward' : 'scrub-backward');
     els.list.appendChild(clone);
     clone.classList.add(forward ? 'out-left' : 'out-right');
-    animateMetaSwap();
+    animateMetaIn();
     animateLabelSwap();
     els.historyDots.classList.remove('animating');
     setHistoryDotsPosition(s.pos);

@@ -288,6 +288,7 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await expect(page.locator('#history-dots')).toHaveClass(/animating/);
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-out/);
   await page.waitForTimeout(500);
   await expect(page.locator('.swipe-clone')).toHaveCount(0);
   await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
@@ -296,6 +297,7 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#history-dots')).not.toHaveClass(/animating/);
   expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 2' });
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaBefore.x);
 
   await fire('pointerdown', startX);
@@ -609,7 +611,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-in-left');
   await expect(page.locator('#input')).toHaveValue('old task 2');
-  await expect(page.locator('#editor-meta')).toHaveClass(/meta-swap/);
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
   await expect.poll(async () => (await dotsState(page)).count).toBe(4);
   expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Past list, 2 of 4' });
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
@@ -709,7 +711,7 @@ test('tap hold drag on the dot visualizer scrubs across many runs at once', asyn
   await expect(page.locator('.scrub-ghost')).toHaveCount(1);
   await expect(page.locator('.scrub-ghost')).toHaveClass(/out-right/);
   await expect(page.locator('.scrub-ghost')).toHaveCSS('animation-name', 'scrub-ghost-out-right');
-  await expect(page.locator('#editor-meta')).toHaveClass(/meta-swap/);
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 
   await fire('pointermove', startX - 20);
