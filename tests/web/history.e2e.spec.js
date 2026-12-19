@@ -262,6 +262,9 @@ test('swiping left/right navigates history with finger-following preview', async
       metaLeft: document.getElementById('editor-meta').getBoundingClientRect().left,
       readyLeft: document.getElementById('ready').getBoundingClientRect().left,
       summary: document.getElementById('count').textContent,
+      metaClone: document.querySelectorAll('.meta-clone').length,
+      metaCloneOpacity: parseFloat(document.querySelector('.meta-clone').style.opacity),
+      metaOpacity: parseFloat(document.getElementById('editor-meta').style.opacity),
     };
   });
   expect(during.clone).toContain(`translate3d(${dx}px, 0px, 0px)`);
@@ -282,13 +285,19 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(during.metaLeft).toBe(metaBefore.x);
   expect(during.readyLeft).toBeGreaterThan(metaBefore.x);
   expect(during.summary).toBe(summaryBefore);
+  expect(during.metaClone).toBe(1);
+  expect(during.metaOpacity).toBeGreaterThan(0);
+  expect(during.metaOpacity).toBeLessThan(1);
+  expect(during.metaCloneOpacity).toBeGreaterThan(0);
+  expect(during.metaCloneOpacity).toBeLessThan(1);
+  expect(during.metaOpacity + during.metaCloneOpacity).toBeCloseTo(1, 2);
   const cloneLine = await page.locator('.swipe-clone .shadow-line').first().boundingBox();
   expect(Math.abs(cloneLine.y - lineBefore.y)).toBeLessThan(0.05);
   expect(Math.abs(cloneLine.x - (lineBefore.x + dx))).toBeLessThan(0.05);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await fire('pointerup', startX + dx);
   await expect(page.locator('#history-dots')).toHaveClass(/animating/);
-  await expect(page.locator('#editor-meta')).not.toHaveClass(/meta-out|meta-in/);
+  await expect(page.locator('.meta-clone')).toHaveCount(1);
   await page.waitForTimeout(500);
   await expect(page.locator('.swipe-clone')).toHaveCount(0);
   await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
@@ -297,8 +306,9 @@ test('swiping left/right navigates history with finger-following preview', async
   await expect(page.locator('#history-dots')).not.toHaveClass(/animating/);
   expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 2' });
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
-  await expect(page.locator('#count')).toHaveClass(/summary-in/);
-  await expect(page.locator('.summary-ghost')).toHaveCount(0);
+  await expect(page.locator('.meta-clone, .meta-ghost')).toHaveCount(0);
+  await expect(page.locator('#editor-meta')).toHaveCSS('opacity', '1');
+  await expect(page.locator('#count')).toHaveText(/planned 1m\s+actual 0m/);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaBefore.x);
 
   await fire('pointerdown', startX);
@@ -616,7 +626,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-in-left');
   await expect(page.locator('#input')).toHaveValue('old task 2');
-  await expect(page.locator('#count')).toHaveClass(/summary-in/);
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
   await expect.poll(async () => (await dotsState(page)).count).toBe(4);
   expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Past list, 2 of 4' });
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
@@ -716,7 +726,7 @@ test('tap hold drag on the dot visualizer scrubs across many runs at once', asyn
   await expect(page.locator('.scrub-ghost')).toHaveCount(1);
   await expect(page.locator('.scrub-ghost')).toHaveClass(/out-right/);
   await expect(page.locator('.scrub-ghost')).toHaveCSS('animation-name', 'scrub-ghost-out-right');
-  await expect(page.locator('#count')).toHaveClass(/summary-in/);
+  await expect(page.locator('#editor-meta')).toHaveClass(/meta-in/);
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
 
   await fire('pointermove', startX - 20);

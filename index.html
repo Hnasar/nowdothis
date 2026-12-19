@@ -583,19 +583,24 @@
     margin: var(--edit-gap) 0 0;
   }
   .editor-meta { position: relative; }
-  .summary-ghost {
+  .editor-meta.meta-clone,
+  .editor-meta.meta-ghost {
     position: absolute;
-    z-index: 1;
+    z-index: 6;
     margin: 0;
     pointer-events: none;
-    animation: summary-out 130ms ease forwards;
   }
-  .summary.summary-in { animation: summary-in 160ms ease 0.03s both; }
-  @keyframes summary-out {
+  .editor-meta.meta-ghost {
+    animation: meta-ghost-out var(--meta-fade-ms, 200ms) ease forwards;
+  }
+  .editor-meta.meta-in {
+    animation: meta-in var(--meta-fade-ms, 200ms) ease both;
+  }
+  @keyframes meta-ghost-out {
     from { opacity: 1; }
     to { opacity: 0; }
   }
-  @keyframes summary-in {
+  @keyframes meta-in {
     from { opacity: 0; }
     to { opacity: 1; }
   }
@@ -1190,7 +1195,7 @@
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
     #history-undo:not([hidden]),
     .scrub-ghost.out-left, .scrub-ghost.out-right,
-    .summary-ghost, .summary.summary-in, .list-head .label.text-swap { animation: none !important; }
+    .editor-meta.meta-ghost, .editor-meta.meta-in, .list-head .label.text-swap { animation: none !important; }
     .screen-flash { display: none !important; }
   }
   .timer { transition: opacity 400ms ease; }
@@ -3857,6 +3862,8 @@
     deletingPage = true;
     const body = els.listBody;
     clearScrubAnimation();
+    clearMetaGhosts();
+    els.editorMeta.classList.remove('meta-in');
     body.classList.remove('delete-in-right', 'delete-in-left');
     void body.offsetWidth;
     body.classList.add('delete-drop');
@@ -3865,7 +3872,10 @@
     const slideFromRight = index === 0;
     deleteTimer = setTimeout(() => {
       deleteTimer = 0;
-      const previousSummary = els.count.textContent;
+      const listRect = els.list.getBoundingClientRect();
+      const metaRect = els.editorMeta.getBoundingClientRect();
+      const metaGhost = cloneMetaRow('meta-ghost');
+      positionMetaClone(metaGhost, metaRect, listRect);
       const runs = loadHistoryStore().runs;
       if (!runs.length) {
         historyPos = 0;
@@ -3878,7 +3888,7 @@
       body.classList.remove('delete-drop');
       void body.offsetWidth;
       body.classList.add(slideFromRight ? 'delete-in-right' : 'delete-in-left');
-      animateSummarySwap(previousSummary);
+      animateMetaCrossfade(metaGhost, 260);
       animateLabelSwap();
       deleteCleanupTimer = setTimeout(() => {
         deleteCleanupTimer = 0;
@@ -4906,27 +4916,38 @@
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
   }
-  function animateSummarySwap(previousText) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const summary = els.count;
-    const nextText = summary.textContent;
-    if (previousText && previousText !== nextText) {
-      const rect = summary.getBoundingClientRect();
-      const metaRect = els.editorMeta.getBoundingClientRect();
-      const ghost = document.createElement('p');
-      ghost.className = 'summary eyebrow summary-ghost';
-      ghost.setAttribute('aria-hidden', 'true');
-      ghost.textContent = previousText;
-      ghost.style.left = `${rect.left - metaRect.left}px`;
-      ghost.style.top = `${rect.top - metaRect.top}px`;
-      ghost.style.width = `${rect.width}px`;
-      els.editorMeta.appendChild(ghost);
-      ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
-      setTimeout(() => ghost.remove(), 220);
+  function cloneMetaRow(extraClass) {
+    const clone = els.editorMeta.cloneNode(true);
+    stripCloneIds(clone);
+    clone.classList.remove('meta-in', 'meta-ghost', 'meta-clone');
+    clone.classList.add(extraClass);
+    clone.setAttribute('aria-hidden', 'true');
+    return clone;
+  }
+  function positionMetaClone(clone, metaRect, listRect) {
+    clone.style.top = `${metaRect.top - listRect.top}px`;
+    clone.style.left = `${metaRect.left - listRect.left}px`;
+    clone.style.width = `${metaRect.width}px`;
+  }
+  function clearMetaGhosts() {
+    for (const ghost of els.list.querySelectorAll('.meta-ghost, .meta-clone')) ghost.remove();
+  }
+  function animateMetaCrossfade(ghost, duration = 190) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      ghost.remove();
+      els.editorMeta.classList.remove('meta-in');
+      return;
     }
-    summary.classList.remove('summary-in');
-    void summary.offsetWidth;
-    summary.classList.add('summary-in');
+    for (const oldGhost of els.list.querySelectorAll('.meta-ghost')) oldGhost.remove();
+    ghost.style.setProperty('--meta-fade-ms', `${duration}ms`);
+    els.editorMeta.style.setProperty('--meta-fade-ms', `${duration}ms`);
+    els.editorMeta.classList.remove('meta-in');
+    void els.editorMeta.offsetWidth;
+    els.editorMeta.classList.add('meta-in');
+    els.list.appendChild(ghost);
+    setTimeout(() => {
+      if (ghost.isConnected) ghost.remove();
+    }, duration + 60);
   }
   function animateLabelSwap() {
     const label = els.listLabel;
@@ -4951,11 +4972,6 @@
     els.historyReuse.hidden = meta.reuseHidden;
     els.historyDelete.hidden = meta.deleteHidden;
     els.historyUndo.hidden = meta.undoHidden;
-  }
-  function swapMeta(meta) {
-    const previousSummary = els.count.textContent;
-    restoreMeta(meta);
-    animateSummarySwap(previousSummary);
   }
   function startSwipeCandidate(e) {
     if (swipeState || swipeCandidate || scrubState || scrubCandidate || deletingPage) return;
@@ -5049,12 +5065,15 @@
     const sourceDot = runs.length - sourcePos;
     const targetDot = runs.length - targetPos;
     const sourceScroll = els.editor.scrollTop;
+    clearMetaGhosts();
+    els.editorMeta.classList.remove('meta-in');
     const sourceHeader = snapshotHeader();
     const sourceMeta = snapshotMeta();
     const head = els.listLabel.parentElement;
     const headRect = head.getBoundingClientRect();
     const sourceLabelRect = els.listLabel.getBoundingClientRect();
     const listRect = els.list.getBoundingClientRect();
+    const metaRect = els.editorMeta.getBoundingClientRect();
     const clone = body.cloneNode(true);
     clone.classList.add('swipe-clone');
     clone.setAttribute('aria-hidden', 'true');
@@ -5067,8 +5086,15 @@
     setHistoryPos(targetPos);
     const targetHeader = snapshotHeader();
     const targetMeta = snapshotMeta();
+    const metaClone = cloneMetaRow('meta-clone');
+    positionMetaClone(metaClone, metaRect, listRect);
+    metaClone.style.opacity = '0';
+    metaClone.style.transition = 'none';
+    els.list.appendChild(metaClone);
     restoreHeader(sourceHeader);
     restoreMeta(sourceMeta);
+    els.editorMeta.style.transition = 'none';
+    els.editorMeta.style.opacity = '1';
     els.list.appendChild(clone);
     if (sourceScroll) {
       const cloneEditor = clone.querySelector('.editor');
@@ -5116,6 +5142,7 @@
       targetDot,
       clone,
       labelClone,
+      metaClone,
       lastX: e.clientX,
       prevX: candidate.prevX,
       lastT: performance.now(),
@@ -5171,6 +5198,10 @@
       els.listLabel.style.opacity = `${(1 - progress).toFixed(3)}`;
       s.labelClone.style.opacity = `${progress.toFixed(3)}`;
     }
+    if (s.metaClone) {
+      els.editorMeta.style.opacity = `${(1 - progress).toFixed(3)}`;
+      s.metaClone.style.opacity = `${progress.toFixed(3)}`;
+    }
     setHistoryDotsPosition(s.sourceDot + (s.targetDot - s.sourceDot) * progress);
   }
   function finishSwipe(e, cancelled = false) {
@@ -5219,6 +5250,11 @@
       els.listLabel.style.transition = labelTransition;
       s.labelClone.style.transition = labelTransition;
     }
+    if (s.metaClone) {
+      const metaTransition = 'opacity var(--swipe-duration) var(--swipe-ease)';
+      els.editorMeta.style.transition = metaTransition;
+      s.metaClone.style.transition = metaTransition;
+    }
     const dots = els.historyDots;
     dots.classList.remove('animating');
     void dots.offsetWidth;
@@ -5234,6 +5270,10 @@
         els.listLabel.style.opacity = '0';
         s.labelClone.style.opacity = '1';
       }
+      if (s.metaClone) {
+        els.editorMeta.style.opacity = '0';
+        s.metaClone.style.opacity = '1';
+      }
     } else {
       s.clone.style.transform = 'translate3d(0, 0, 0)';
       s.clone.style.opacity = '1';
@@ -5242,6 +5282,10 @@
       if (s.labelClone) {
         els.listLabel.style.opacity = '1';
         s.labelClone.style.opacity = '0';
+      }
+      if (s.metaClone) {
+        els.editorMeta.style.opacity = '1';
+        s.metaClone.style.opacity = '0';
       }
     }
     setTimeout(() => {
@@ -5258,7 +5302,10 @@
         restoreHeader(s.targetHeader);
         updateHistoryDots();
         els.listLabel.textContent = s.targetHeader.label;
-        swapMeta(s.targetMeta);
+        restoreMeta(s.targetMeta);
+        els.editorMeta.style.transition = '';
+        els.editorMeta.style.opacity = '';
+        if (s.metaClone) s.metaClone.remove();
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       } else {
         body.style.transition = '';
@@ -5267,6 +5314,9 @@
         body.classList.remove('swiping');
         setHistoryPos(s.sourcePos);
         restoreMeta(s.sourceMeta);
+        els.editorMeta.style.transition = '';
+        els.editorMeta.style.opacity = '';
+        if (s.metaClone) s.metaClone.remove();
         els.editor.scrollTop = s.sourceScroll;
         s.clone.remove();
         s.labelClone.remove();
@@ -5308,8 +5358,11 @@
     const sourceHeader = snapshotHeader();
     const sourceMeta = snapshotMeta();
     clearScrubAnimation();
+    clearMetaGhosts();
+    els.editorMeta.classList.remove('meta-in');
     const listRect = els.list.getBoundingClientRect();
     const bodyRect = body.getBoundingClientRect();
+    const metaRect = els.editorMeta.getBoundingClientRect();
     const clone = body.cloneNode(true);
     clone.classList.remove('swiping');
     clone.classList.add('swipe-clone');
@@ -5327,8 +5380,15 @@
     renderList();
     const targetHeader = snapshotHeader();
     const targetMeta = snapshotMeta();
+    const metaClone = cloneMetaRow('meta-clone');
+    positionMetaClone(metaClone, metaRect, listRect);
+    metaClone.style.opacity = '0';
+    metaClone.style.transition = 'none';
+    els.list.appendChild(metaClone);
     restoreHeader(sourceHeader);
     restoreMeta(sourceMeta);
+    els.editorMeta.style.transition = 'none';
+    els.editorMeta.style.opacity = '1';
     body.style.transition = 'none';
     body.style.transform = `translate3d(${track - offset}px, 0, 0)`;
     body.style.opacity = '0.75';
@@ -5351,10 +5411,15 @@
     void body.offsetWidth;
     clone.style.transition = 'transform var(--swipe-duration) var(--swipe-ease), opacity var(--swipe-duration) var(--swipe-ease)';
     body.style.transition = 'transform var(--swipe-duration) var(--swipe-ease), opacity var(--swipe-duration) var(--swipe-ease)';
+    const metaTransition = 'opacity var(--swipe-duration) var(--swipe-ease)';
+    els.editorMeta.style.transition = metaTransition;
+    metaClone.style.transition = metaTransition;
     clone.style.transform = `translate3d(${-track}px, 0, 0)`;
     clone.style.opacity = '0.75';
     body.style.transform = 'translate3d(0, 0, 0)';
     body.style.opacity = '1';
+    els.editorMeta.style.opacity = '0';
+    metaClone.style.opacity = '1';
     setTimeout(() => {
       body.style.transition = '';
       body.style.transform = '';
@@ -5368,7 +5433,10 @@
       restoreHeader(targetHeader);
       updateHistoryDots();
       els.listLabel.textContent = targetHeader.label;
-      swapMeta(targetMeta);
+      restoreMeta(targetMeta);
+      els.editorMeta.style.transition = '';
+      els.editorMeta.style.opacity = '';
+      metaClone.remove();
       if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
     }, duration + 20);
   }
@@ -5391,6 +5459,9 @@
     const sourceScroll = els.editor.scrollTop;
     const listRect = els.list.getBoundingClientRect();
     const bodyRect = body.getBoundingClientRect();
+    const metaRect = els.editorMeta.getBoundingClientRect();
+    const metaGhost = cloneMetaRow('meta-ghost');
+    positionMetaClone(metaGhost, metaRect, listRect);
     const clone = body.cloneNode(true);
     clone.classList.add('scrub-ghost');
     clone.setAttribute('aria-hidden', 'true');
@@ -5407,12 +5478,11 @@
       }
     }
     s.renderedPage = page;
-    const previousSummary = els.count.textContent;
     setHistoryPos(s.historyCount - page);
     body.classList.add(forward ? 'scrub-forward' : 'scrub-backward');
     els.list.appendChild(clone);
     clone.classList.add(forward ? 'out-left' : 'out-right');
-    animateSummarySwap(previousSummary);
+    animateMetaCrossfade(metaGhost, 170);
     animateLabelSwap();
     els.historyDots.classList.remove('animating');
     setHistoryDotsPosition(s.pos);

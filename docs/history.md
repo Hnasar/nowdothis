@@ -39,7 +39,7 @@ Now do this
 - The active pill follows swipe progress continuously between pages and animates to its settled page on commit/cancel.
 - Press and hold on the dot visualizer, then drag horizontally to scrub continuously across many runs at once (drag right toward newer/live pages, left toward older pages); full-card CSS slides transition between runs and release snaps to the nearest page.
 - Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`).
-- The summary/action row under the editor stays fixed while editor cards, labels, and dots animate; meta content swaps with a short CSS animation when a page commits.
+- The summary/action row under the editor stays fixed while editor cards, labels, and dots animate; its old and new contents crossfade in sync with carousel swipes (and with subtle fades on scrub/delete) while buttons never scroll.
 - When the live list has entered text, a small subtle `+` appears immediately to the right of the dots as an affordance for the swipe-left new-list gesture; it hides during gestures, in history views, and when the live editor is empty.
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
