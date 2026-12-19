@@ -65,25 +65,27 @@ test('Escape toggles between edit and focus', async ({ page }) => {
   await expect(page.locator('#input')).toBeFocused();
 });
 
-test('edit then start preserves elapsed task time', async ({ page }) => {
+test('edit then start preserves remaining task time', async ({ page }) => {
   await page.locator('#input').fill('focus task - 5');
   await page.locator('#ready').click();
   await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-goal')).toHaveText('05:00');
   await page.waitForTimeout(1200);
   const before = await page.locator('#timer-label').textContent();
-  expect(before).not.toBe('00:00');
+  const toSeconds = (value) => {
+    const [m, s] = value.trim().split(':').map(Number);
+    return m * 60 + s;
+  };
+  expect(toSeconds(before)).toBeLessThan(5 * 60);
+  expect(toSeconds(before)).toBeGreaterThan(4 * 60);
 
   await page.locator('#edit-focus').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#ready').click();
   await expect(page.locator('#focus')).toHaveClass(/active/);
-  await expect(page.locator('#timer-label')).not.toHaveText('00:00');
   const after = await page.locator('#timer-label').textContent();
-  const toSeconds = (value) => {
-    const [m, s] = value.trim().split(':').map(Number);
-    return m * 60 + s;
-  };
-  expect(toSeconds(after)).toBeGreaterThanOrEqual(toSeconds(before));
+  expect(toSeconds(after)).toBeLessThanOrEqual(toSeconds(before));
+  expect(toSeconds(before) - toSeconds(after)).toBeLessThanOrEqual(2);
 });
 
 test('rapid resize events are debounced before refitting task text', async ({ page }) => {
