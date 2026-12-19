@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>now do this</title>
 <meta name="description" content="One thing at a time.">
 <meta name="theme-color" content="#000000">
@@ -90,6 +90,9 @@
     border: 0;
   }
   html {
+    position: fixed;
+    inset: 0;
+    width: 100%;
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
@@ -111,9 +114,10 @@
     display: flex;
     flex-direction: column;
     position: fixed;
-    inset: 0;
+    top: var(--app-top, 0px);
+    left: 0;
     width: 100%;
-    height: 100%;
+    height: var(--app-height, 100%);
     min-height: 0;
     overflow: hidden;
     overscroll-behavior: none;
@@ -134,8 +138,7 @@
     padding-right: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-right));
     padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
     width: 100%;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 100%;
     max-width: 72rem;
     margin: 0 auto;
   }
@@ -143,6 +146,15 @@
   section { display: none; width: 100%; }
   section.active { display: flex; flex-direction: column; align-items: center; }
   section.active.focus { flex: 1; justify-content: center; }
+  html.keyboard-open main {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+  html.keyboard-open #list {
+    --stage-height: clamp(6rem, 18vh, 10rem);
+    --focus-gap: clamp(1rem, 3vh, 1.5rem);
+    --action-row-offset: 0px;
+  }
 
   /* ---- List mode ---- */
   .eyebrow {
@@ -4702,6 +4714,59 @@
     showUndoToast('wait');
   });
   updateAlarmButton();
+  let lastViewportHeight = -1;
+  let lastViewportTop = -1;
+  let lastKeyboardOpen = null;
+  let viewportBaseHeight = Math.max(window.innerHeight, window.visualViewport ? window.visualViewport.height : 0);
+  let keyboardArmed = false;
+  function syncViewport() {
+    const vv = window.visualViewport;
+    const height = Math.round(vv ? vv.height : window.innerHeight);
+    const top = Math.round(vv ? vv.offsetTop : 0);
+    const root = document.documentElement;
+    const active = document.activeElement;
+    const editing = !!active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable);
+    if (height >= viewportBaseHeight - 80) {
+      keyboardArmed = false;
+      if (!editing && window.innerHeight > 0) viewportBaseHeight = Math.max(height, window.innerHeight);
+    } else if (editing) {
+      keyboardArmed = true;
+    } else if (!keyboardArmed && window.innerHeight > 0) {
+      viewportBaseHeight = Math.max(height, window.innerHeight);
+    }
+    if (height !== lastViewportHeight) {
+      lastViewportHeight = height;
+      root.style.setProperty('--app-height', `${height}px`);
+    }
+    if (top !== lastViewportTop) {
+      lastViewportTop = top;
+      root.style.setProperty('--app-top', `${top}px`);
+    }
+    const keyboardOpen = keyboardArmed && height < viewportBaseHeight - 120;
+    if (keyboardOpen !== lastKeyboardOpen) {
+      lastKeyboardOpen = keyboardOpen;
+      root.classList.toggle('keyboard-open', keyboardOpen);
+    }
+  }
+  syncViewport();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewport, { passive: true });
+    window.visualViewport.addEventListener('scroll', syncViewport, { passive: true });
+  }
+  window.addEventListener('resize', syncViewport, { passive: true });
+  window.addEventListener('orientationchange', () => setTimeout(syncViewport, 100));
+  document.addEventListener('focusin', () => {
+    syncViewport();
+    requestAnimationFrame(syncViewport);
+    setTimeout(syncViewport, 120);
+    setTimeout(syncViewport, 320);
+  });
+  document.addEventListener('focusout', () => {
+    syncViewport();
+    setTimeout(syncViewport, 120);
+    setTimeout(syncViewport, 320);
+  });
+
   let resizeTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);

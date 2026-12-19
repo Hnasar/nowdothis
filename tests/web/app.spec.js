@@ -186,6 +186,53 @@ test('page itself cannot scroll or be dragged vertically', async ({ page }) => {
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('keyboard-shrunk mobile viewport keeps finished-list controls visible and tappable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const vv = new EventTarget();
+    Object.assign(vv, { width: 390, height: 500, offsetTop: 0, offsetLeft: 0, scale: 1, pageTop: 0, pageLeft: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
+    const now = Date.now();
+    const task = { text: 'finished task', minutes: 1, done: true, actualSeconds: 60, completedAt: now, resets: 0 };
+    localStorage.setItem('nowdothis.v1', JSON.stringify({
+      tasks: [task], index: 1, draft: '[x] finished task - 1 took 1m', runId: 'r1', runStartedAt: now - 5000, runArchived: true,
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({
+      version: 1,
+      runs: [{ id: 'r1', startedAt: now - 5000, endedAt: now - 1000, completed: true, draft: '[x] finished task - 1 took 1m', totalTasks: 1, completedTasks: 1, expectedMinutes: 1, actualSeconds: 60, tasks: [task] }],
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await page.locator('#finished-edit').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').click();
+  await expect(page.locator('html')).toHaveClass(/keyboard-open/);
+  const metrics = await page.evaluate(() => {
+    const box = (selector) => {
+      const r = document.querySelector(selector).getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    const ready = box('#ready');
+    const hit = document.elementFromPoint((ready.left + ready.right) / 2, (ready.top + ready.bottom) / 2);
+    return {
+      body: box('body'),
+      editor: box('#editor'),
+      meta: box('#editor-meta'),
+      ready,
+      hitReady: hit ? hit.id : null,
+    };
+  });
+  expect(metrics.body.top).toBe(0);
+  expect(metrics.body.bottom).toBe(500);
+  expect(metrics.editor.top).toBeGreaterThanOrEqual(0);
+  expect(metrics.meta.bottom).toBeLessThanOrEqual(500);
+  expect(metrics.ready.bottom).toBeLessThanOrEqual(500);
+  expect(metrics.hitReady).toBe('ready');
+  await page.locator('#ready').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+});
+
 test('Booting a past-goal task does not replay the screen-flash alarm', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('nowdothis.v1', JSON.stringify({
