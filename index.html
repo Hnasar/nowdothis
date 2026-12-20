@@ -228,10 +228,10 @@
     color: var(--fg);
   }
   #history-undo:not([hidden]) {
-    animation: history-undo-in 180ms ease both;
+    animation: history-undo-in 200ms cubic-bezier(.22,.8,.28,1) both;
   }
   @keyframes history-undo-in {
-    0% { opacity: 0; transform: translateY(0.2rem) scale(0.94); }
+    0% { opacity: 0; transform: translateY(0.35rem); }
     100% { opacity: 1; transform: none; }
   }
   .editor-indicator {
@@ -1784,8 +1784,8 @@
       <p class="summary eyebrow" id="count"></p>
       <div class="meta-right">
         <button id="clear" class="action-side" type="button" data-meta="clear" hidden>clear</button>
-        <button id="history-delete" class="history-action" type="button" data-meta="delete" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
         <button id="history-undo" class="action-side" type="button" data-meta="undo" hidden>undo</button>
+        <button id="history-delete" class="history-action" type="button" data-meta="delete" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
         <button id="history-reuse" class="history-action" type="button" data-meta="reuse" aria-label="Duplicate in new list" title="Duplicate in new list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="12" height="12" rx="2.5"/><rect x="4" y="8" width="12" height="12" rx="2.5" fill="var(--bg)"/><path d="M10 11.5v5M7.5 14h5"/></svg></button>
         <button id="ready" class="primary action-main" type="button" data-meta="ready">start</button>
         <div class="tools" data-meta="tools">

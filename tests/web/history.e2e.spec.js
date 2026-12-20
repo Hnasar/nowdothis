@@ -1114,7 +1114,21 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-in-left');
   await expect(page.locator('#history-undo')).toBeVisible();
   await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-in');
-  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.18s');
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.2s');
+  const undoKeyframes = await page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      for (const rule of sheet.cssRules) {
+        if (rule.type === CSSRule.KEYFRAMES_RULE && rule.name === 'history-undo-in') {
+          return [...rule.cssRules].map((frame) => ({ key: frame.keyText, opacity: frame.style.opacity, transform: frame.style.transform }));
+        }
+      }
+    }
+    return [];
+  });
+  expect(undoKeyframes).toEqual([
+    { key: '0%', opacity: '0', transform: 'translateY(0.35rem)' },
+    { key: '100%', opacity: '1', transform: 'none' },
+  ]);
   await expect(page.locator('#input')).toHaveValue('old task 2');
   await expect(page.locator('#editor-meta [data-meta="tools"]')).toHaveCSS('opacity', '1');
   await expect.poll(async () => (await dotsState(page)).count).toBe(4);
@@ -1124,15 +1138,15 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#list-body')).not.toHaveClass(/delete-drop|delete-in-left/);
   await page.waitForTimeout(400);
   const undoOrder = await page.evaluate(() => [...document.querySelectorAll('#editor-meta .meta-right > *')].filter((el) => !el.hidden).map((el) => el.id || el.dataset.meta || el.className));
-  expect(undoOrder).toEqual(['history-delete', 'history-undo', 'history-reuse', 'tools']);
+  expect(undoOrder).toEqual(['history-undo', 'history-delete', 'history-reuse', 'tools']);
   const undoBox = await page.locator('#history-undo').boundingBox();
   const deleteBox = await page.locator('#history-delete').boundingBox();
   const reuseBox = await page.locator('#history-reuse').boundingBox();
   expect(undoBox).not.toBeNull();
   expect(deleteBox).not.toBeNull();
   expect(reuseBox).not.toBeNull();
-  expect(undoBox.x).toBeGreaterThanOrEqual(deleteBox.x + deleteBox.width);
-  expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(reuseBox.x + 0.5);
+  expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(deleteBox.x + 0.5);
+  expect(deleteBox.x + deleteBox.width).toBeLessThanOrEqual(reuseBox.x + 0.5);
   expect(Math.abs((undoBox.y + undoBox.height / 2) - (deleteBox.y + deleteBox.height / 2))).toBeLessThan(1);
   expect(Math.abs((undoBox.y + undoBox.height / 2) - (reuseBox.y + reuseBox.height / 2))).toBeLessThan(1);
 

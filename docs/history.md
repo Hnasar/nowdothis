@@ -73,7 +73,7 @@ Now do this
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
     - Two lines: `planned 1h20m` then `actual 1h12m`
   - Time intervals are frozen to when the run was archived (new runs store a schedule snapshot; older runs fall back to `endedAt`) and are never recalculated from the current clock. No live now separator is shown in past views.
-  - `start` is replaced by controls in order **delete**, **duplicate**, **help**. Delete removes the run and shows a temporary **undo** button next to it for ~4s; duplicate uses a copy-plus icon to start a fresh pending live list from the past run while archiving the current edited live list first (even if it has no completed tasks). Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
+  - `start` is replaced by controls in order **delete**, **duplicate**, **help**. Delete removes the run and shows a temporary **undo** button to the left of delete for ~4s, rising up subtly when it appears; duplicate uses a copy-plus icon to start a fresh pending live list from the past run while archiving the current edited live list first (even if it has no completed tasks). Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
   - `clear` hidden; `?` help button remains. Back to live is via swiping left (forward) or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.
 - `Esc` in past-run view:
