@@ -77,6 +77,7 @@ test('swiping browses past runs and preserves the live draft', async ({ page }) 
   await expect(page.locator('#ready')).toBeHidden();
   await expect(page.locator('#clear')).toBeHidden();
   await expect(page.locator('#history-reuse')).toBeVisible();
+  await expect(page.locator('#history-reuse')).toHaveAttribute('aria-label', 'Duplicate in new list');
   await expect(page.locator('#history-delete')).toBeVisible();
   expect(await dotsState(page)).toMatchObject({ active: 0, label: 'Past list, 1 of 2' });
 
@@ -183,7 +184,43 @@ test('settings clear history empties history without touching the live list', as
   expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
 });
 
-test('past view reuse resets tasks and delete has temporary undo', async ({ page }) => {
+test('duplicating a past list archives the current edited live list first', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = [{
+      id: 'past-to-duplicate', startedAt: now - 20000, endedAt: now - 10000, completed: false,
+      draft: '[x] old past - 5 took 5m\nnext past - 10', totalTasks: 2, completedTasks: 1,
+      expectedMinutes: 15, actualSeconds: 300,
+      tasks: [
+        { text: 'old past', minutes: 5, done: true, actualSeconds: 300, completedAt: now - 10000 },
+        { text: 'next past', minutes: 10, done: false, actualSeconds: null, completedAt: null },
+      ],
+    }];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('current draft - 7\nother current - 3');
+  await swipe(page, 1);
+  await expect(page.locator('#input')).toHaveValue(/old past/);
+  await expect(page.locator('#history-reuse')).toHaveAttribute('aria-label', 'Duplicate in new list');
+  await page.locator('#history-reuse').click();
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expect(page.locator('#input')).toHaveValue('old past - 5\nnext past - 10');
+  const saved = await page.evaluate(() => ({
+    live: JSON.parse(localStorage.getItem('nowdothis.v1')),
+    runs: JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs,
+  }));
+  expect(saved.live.tasks.map((task) => task.text)).toEqual(['old past', 'next past']);
+  expect(saved.live.tasks.every((task) => !task.done)).toBe(true);
+  expect(saved.runs).toHaveLength(2);
+  expect(saved.runs[1].draft).toBe('current draft - 7\nother current - 3');
+  expect(saved.runs[1].completed).toBe(false);
+  expect(saved.runs[1].tasks.map((task) => task.text)).toEqual(['current draft', 'other current']);
+});
+
+test('past view duplicate resets tasks and delete has temporary undo', async ({ page }) => {
   await page.locator('#input').fill('old task - 5');
   await page.locator('#ready').click();
   await page.locator('#done').click();

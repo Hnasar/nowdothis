@@ -17,7 +17,7 @@ The live list is the rightmost “current page”; older runs sit to its left.
 
 - Cross-device sync or accounts.
 - Editing past history runs in place.
-- Editing a past run in place (reuse creates a fresh pending live list).
+- Editing a past run in place (duplicate creates a fresh pending live list).
 - Analytics, streaks, charts, notifications, import/export.
 
 ## Navigation placement & controls
@@ -39,7 +39,7 @@ Now do this
 - The active pill follows swipe progress continuously between pages and animates to its settled page on commit/cancel.
 - Press and hold on the dot visualizer, then drag horizontally to scrub continuously across many runs at once (drag right toward newer/live pages, left toward older pages); full-card CSS slides transition between runs and release snaps to the nearest page.
 - Accessible label announces the current page (e.g. `Past list, 2 of 5` / `Current list, 5 of 5`).
-- The summary/action row under the editor stays fixed while editor cards, labels, and dots animate. Only changing parts crossfade (summary text and buttons whose visibility changes); controls shared by both pages such as `?`, `reuse`, and `delete` stay fully opaque without flashing, and buttons never scroll.
+- The summary/action row under the editor stays fixed while editor cards, labels, and dots animate. Only changing parts crossfade (summary text and buttons whose visibility changes); controls shared by both pages such as `?`, `duplicate`, and `delete` stay fully opaque without flashing, and buttons never scroll.
 - When the live list has entered text, a small subtle `+` appears immediately to the right of the dots as an affordance for the swipe-left new-list gesture; it hides during gestures, in history views, and when the live editor is empty.
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
@@ -73,7 +73,7 @@ Now do this
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
     - Two lines: `planned 1h20m` then `actual 1h12m`
   - Time intervals are frozen to when the run was archived (new runs store a schedule snapshot; older runs fall back to `endedAt`) and are never recalculated from the current clock. No live now separator is shown in past views.
-  - `start` is replaced by controls in order **delete**, **reuse**, **help**. Delete removes the run and shows a temporary **undo** button next to it for ~4s; reuse uses a copy icon (two overlapping squares) to load the past run's tasks as a fresh pending live list. Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
+  - `start` is replaced by controls in order **delete**, **duplicate**, **help**. Delete removes the run and shows a temporary **undo** button next to it for ~4s; duplicate uses a copy-plus icon to start a fresh pending live list from the past run while archiving the current edited live list first (even if it has no completed tasks). Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
   - `clear` hidden; `?` help button remains. Back to live is via swiping left (forward) or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.
 - `Esc` in past-run view:
@@ -177,6 +177,6 @@ Add Playwright e2e tests:
 
 ## Open questions
 
-1. **Reuse past list**: implemented in past view; removes completed markers and `took` actual-time suffixes, replaces the current live list after confirmation when non-empty.
+1. **Duplicate past list**: implemented in past view; removes completed markers and `took` actual-time suffixes, archives any current live/edited list first (even a pending/partial one), and starts the duplicate as a fresh pending live list without confirmation.
 2. Partial runs appear in history dots with the same compact planned/actual summary.
 3. Should undo from finished screen always remove the last archived run, or only within a short undo window? (Recommended: finished-screen `undo` removes the just-archived snapshot until the user leaves/mutates it.)
