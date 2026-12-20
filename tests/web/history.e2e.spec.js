@@ -200,6 +200,7 @@ test('past view reuse resets tasks and delete has temporary undo', async ({ page
   const pastOrder = await page.evaluate(() => [...document.querySelectorAll('#editor-meta .meta-right > *')].filter((el) => !el.hidden).map((el) => el.id || el.dataset.meta || el.className));
   expect(pastOrder).toEqual(['history-delete', 'history-reuse', 'tools']);
   expect(await page.locator('#history-reuse svg rect').count()).toBe(2);
+  expect(await page.locator('#history-reuse svg path').getAttribute('d')).toContain('M10 11.5v5M7.5 14h5');
   await page.locator('#history-reuse').click();
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#input')).toHaveValue('old task - 5');
