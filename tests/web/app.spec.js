@@ -884,6 +884,7 @@ test('long focus titles prefer wrapping at punctuation over mid-word breaks', as
     // Force a width that fits the prefix but not the whole title so the test
     // does not depend on platform font metrics.
     task.style.setProperty('white-space', 'nowrap');
+    task.style.setProperty('width', 'max-content');
     task.style.setProperty('max-width', 'none');
     const beforeWidth = rectsFor(nodes[wbrIndex - 1])[0].width;
     task.style.removeProperty('white-space');
