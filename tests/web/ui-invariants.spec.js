@@ -64,6 +64,15 @@ test('text above and below the editor are equally spaced, share typography, and 
         summaryStyle: style('.summary'),
       };
     });
+    const labelColor = await page.locator('#list-label').evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--fg)';
+      document.body.appendChild(probe);
+      const expected = getComputedStyle(probe).color;
+      probe.remove();
+      return { actual: getComputedStyle(el).color, expected };
+    });
+    expect(labelColor.actual).toBe(labelColor.expected);
     const above = metrics.editor.top - metrics.label.bottom;
     const below = metrics.summary.top - metrics.editor.bottom;
     expect(Math.abs(above - below)).toBeLessThan(0.5);
