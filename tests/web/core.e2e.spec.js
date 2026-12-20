@@ -7,6 +7,12 @@ async function openTray(page) {
   }
 }
 
+async function installPausedClock(page, time) {
+  await page.clock.install({ time: new Date(time.getTime() - 60000) });
+  await page.reload();
+  await page.clock.pauseAt(time);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#list')).toHaveClass(/active/);
@@ -206,8 +212,7 @@ test('feedback submits multipart form and shows existing reports', async ({ page
 });
 
 test('reload restores remaining task time and recomputes active bank', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('first - 1m\nsecond - 1m');
   await page.locator('#ready').click();
@@ -241,8 +246,7 @@ test('alarm preference survives reload with no active timer', async ({ page }) =
 });
 
 test('default duration change does not rewrite persisted running or finished timing', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('untimed task');
   await page.locator('#ready').click();
@@ -274,8 +278,7 @@ test('default duration change does not rewrite persisted running or finished tim
 });
 
 test('invalid share hash preserves a restored running timer', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('running - 2m');
   await page.locator('#ready').click();

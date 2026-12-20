@@ -40,6 +40,12 @@ async function dotsState(page) {
   });
 }
 
+async function installPausedClock(page, time) {
+  await page.clock.install({ time: new Date(time.getTime() - 60000) });
+  await page.reload();
+  await page.clock.pauseAt(time);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#list')).toHaveClass(/active/);
@@ -475,8 +481,7 @@ test('browsing history preserves a running task timer', async ({ page }) => {
     localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
     localStorage.removeItem('nowdothis.v1');
   });
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('live task - 2m');
   await page.locator('#ready').click();
@@ -485,16 +490,15 @@ test('browsing history preserves a running task timer', async ({ page }) => {
   await page.locator('#edit-focus').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
   await swipe(page, 1);
+  await page.clock.fastForward(500);
   await expect(page.locator('#list-label')).toContainText('Past list');
   await swipe(page, -1);
+  await page.clock.fastForward(500);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await page.locator('#ready').click();
   await expect(page.locator('#focus')).toHaveClass(/active/);
   await expect(page.locator('#task-text')).toHaveText('live task');
-  const remaining = (await page.locator('#timer-label').textContent()).trim();
-  const [mins, secs] = remaining.split(':').map(Number);
-  expect(mins).toBe(0);
-  expect(secs).toBeGreaterThan(0);
+  await expect(page.locator('#timer-label')).toHaveText('00:59');
 });
 
 test('starting during a swipe settle cannot start from the history target', async ({ page }) => {
@@ -571,7 +575,7 @@ test('undo restores the correct run when history changed while the undo toast wa
   expect(runs).toEqual(['only B', 'new C - 7']);
 });
 
-test('sharing from a past view only includes the live draft', async ({ page }) => {
+test('sharing from a past view shares the viewed past list without changing live drafts', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
     const runs = [{
@@ -599,8 +603,12 @@ test('sharing from a past view only includes the live draft', async ({ page }) =
     json = JSON.parse(inflateRawSync(Buffer.from(payload.slice(1), 'base64url')).toString('utf8'));
   }
   const texts = json.map((entry) => entry[0]);
-  expect(texts).toEqual(['live share task']);
-  expect(texts).not.toContain('secret past task');
+  expect(texts).toEqual(['secret past task']);
+  expect(texts).not.toContain('live share task');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#input')).toHaveValue('secret past task');
+  await swipe(page, -1);
+  await expect(page.locator('#input')).toHaveValue('live share task - 5');
 });
 
 test('pulling a header-only draft does not clear it or archive an empty run', async ({ page }) => {

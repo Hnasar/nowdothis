@@ -2323,7 +2323,7 @@
 
   // tasks to share: the editor contents if the list is showing, otherwise the saved list
   function shareableTasks() {
-    if (els.list.classList.contains('active') && historyPos === 0) return parse(els.input.value);
+    if (els.list.classList.contains('active')) return parse(els.input.value);
     return state.tasks;
   }
 

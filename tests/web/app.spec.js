@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 
+async function installPausedClock(page, time) {
+  await page.clock.install({ time: new Date(time.getTime() - 60000) });
+  await page.reload();
+  await page.clock.pauseAt(time);
+}
+
 async function expectColorVar(locator, cssVar) {
   const colors = await locator.evaluate((el, name) => {
     const probe = document.createElement('span');
@@ -102,8 +108,7 @@ test('edit then start preserves remaining task time', async ({ page }) => {
 });
 
 test('editing while a task runs counts wall time toward remaining and bank', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('focus task - 2m\nsecond - 1m');
   await page.locator('#ready').click();
@@ -136,8 +141,7 @@ test('bank uses negative-ahead green, positive-behind red, and split flashes at 
     const parts = trimmed.slice(1).split(':').map(Number);
     return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
   };
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('first - 1m\nsecond - 1m\nthird - 1m');
   await page.locator('#ready').click();
@@ -214,8 +218,7 @@ test('bank carries across back-to-back tasks and recovers only when starting aft
     const parts = trimmed.slice(1).split(':').map(Number);
     return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
   };
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('2pm: exercise - 20m\n2:30pm: shower - 10m\n3pm: drive - 30m');
   await page.locator('#ready').click();
@@ -256,8 +259,7 @@ test('a late start after a planned gap recovers only the gap and carries the res
     const parts = trimmed.slice(1).split(':').map(Number);
     return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
   };
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('2pm: exercise - 20m\n2:30pm: shower - 10m');
   await page.locator('#ready').click();
@@ -280,8 +282,7 @@ test('bank carries unchanged across a back-to-back task without a planned gap', 
     const parts = trimmed.slice(1).split(':').map(Number);
     return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
   };
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('2pm: exercise - 20m\n2:20pm: shower - 10m\n2:30pm: drive - 10m');
   await page.locator('#ready').click();
@@ -302,8 +303,7 @@ test('bank carries unchanged across a back-to-back task without a planned gap', 
 });
 
 test('timer holds remaining at zero with a red overtime counter', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('quick - 1s');
   await page.locator('#ready').click();
@@ -337,8 +337,7 @@ test('manually checked tasks use planned time as actual for totals, finished res
 });
 
 test('restart clears done timing data and hides the bank', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('first - 1m\nsecond - 1m');
   await page.locator('#ready').click();
@@ -497,8 +496,7 @@ test('editing mid-day leaves the draft untouched, projects from now-cursor, and 
 });
 
 test('running task projections use remaining time from now-cursor and flag pushed anchors red', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('exercise - 20m\n2:25pm: meeting - 30m\n2:50pm: call - 10m');
   await page.locator('#ready').click();
@@ -612,8 +610,7 @@ test('a bare time header attaches only to the immediately following task even wh
 });
 
 test('done timed tasks do not roll pending untimed work to tomorrow or corrupt bank', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('[x] 1pm: old - 5m\nwork - 10m');
   await page.locator('#ready').click();
@@ -660,8 +657,7 @@ test('anchors resolve consistently relative to now rather than a later moving cu
 });
 
 test('on-time anchored running task is not a conflict after time passes, while a late start is', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('2pm: meeting - 30m\n2:35pm: call - 10m');
   await page.locator('#ready').click();
@@ -684,8 +680,7 @@ test('on-time anchored running task is not a conflict after time passes, while a
 });
 
 test('changing default duration mid-run keeps active and finished timing stable', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('untimed task');
   await page.locator('#ready').click();
@@ -712,8 +707,7 @@ test('changing default duration mid-run keeps active and finished timing stable'
 });
 
 test('editing a completed task preserves its wall-clock checkpoint and bank', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('2:30pm: anchored - 1m');
   await page.locator('#ready').click();
@@ -735,8 +729,7 @@ test('editing a completed task preserves its wall-clock checkpoint and bank', as
 });
 
 test('timer identity follows the running task across edits and resets on replacement or empty list', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('first - 2m\nsecond - 1m');
   await page.locator('#ready').click();
@@ -775,8 +768,7 @@ test('timer identity follows the running task across edits and resets on replace
 });
 
 test('task alarm stays scheduled while editing a running task', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 12, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('timed task - 1m');
   await page.locator('#ready').click();
@@ -798,8 +790,7 @@ test('task alarm stays scheduled while editing a running task', async ({ page })
 });
 
 test('waiting time stays excluded when edit crosses the anchor or start now is undone', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('2:05pm: future - 2m');
   await page.locator('#ready').click();
@@ -833,8 +824,7 @@ test('waiting time stays excluded when edit crosses the anchor or start now is u
 });
 
 test('split flash does not leak from a wait screen into the next task', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
-  await page.reload();
+  await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);
   await page.locator('#input').fill('first - 1m\n2:30pm: second - 1m');
   await page.locator('#ready').click();

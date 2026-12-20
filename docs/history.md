@@ -147,7 +147,7 @@ Key: `nowdothis.history.v1` in `localStorage` (text-only, small).
 
 ## Privacy
 
-- Local-only. Never sent to Worker/GitHub feedback/share links/push payloads.
+- Local-only. Never sent to Worker/GitHub feedback/push payloads. Share links export only the list currently being viewed (the live list or the selected past run), never other history entries or run metadata.
 - Past-run drafts live only in `localStorage`; clearing site data clears history.
 
 ## Accessibility & responsive behavior
@@ -171,7 +171,7 @@ Add Playwright e2e tests:
 6. Undo from finished screen rolls back the archived run; zero-completion runs never appear.
 7. Reload persistence: history survives reload; malformed `localStorage` history falls back safely.
 8. Settings clear history: confirm empties history, hides past view, and leaves the live list intact (the single live dot remains).
-9. Privacy: share link generation and feedback submission payloads do not contain history drafts.
+9. Privacy: share links from live view export the live list, share links from a past view export only that selected past list, and feedback submission payloads never contain history drafts.
 10. Mobile viewport: dots stay centered under the editor, past view doesn't horizontally scroll, text/time labels stay in bounds, wrap arrows still work.
 
 ## Open questions
