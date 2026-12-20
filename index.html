@@ -403,6 +403,14 @@
   .new-list-pull.primed .new-list-pull-button::after {
     animation: new-list-pulse 420ms ease-out;
   }
+  .new-list-pull.held .new-list-pull-button {
+    transform: scale(1.18);
+  }
+  .new-list-pull.held .new-list-pull-button::after {
+    opacity: 0.5;
+    animation: none;
+    transform: scale(1);
+  }
   @keyframes new-list-pulse {
     0% { opacity: 0.65; transform: scale(1); }
     100% { opacity: 0; transform: scale(1.55); }
@@ -1771,7 +1779,7 @@
             </div>
           </div>
         </div>
-        <span class="new-list-hint" id="new-list-hint" role="img" aria-label="Swipe left to start a new list">
+        <span class="new-list-hint" id="new-list-hint" role="img" aria-label="Swipe left and hold to start a new list">
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </span>
       </div>
@@ -3011,6 +3019,7 @@
   let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, waitStartedAt = 0, alarmFired = false;
   let peekTimeoutId = 0, peekLeaveTimeoutId = 0;
   const PUSH_LEAD_MS = 2000;
+  const PULL_HOLD_MS = 500;
   function pad(n) { return String(n).padStart(2, '0'); }
   function formatRemainingClock(remainingMs) {
     const total = Math.max(0, Math.ceil(remainingMs / 1000));
@@ -5821,7 +5830,7 @@
     if (wantsNewList) {
       const threshold = Math.min(80, Math.max(56, width * 0.2));
       const pull = els.newListPull;
-      pull.classList.remove('primed', 'firing');
+      pull.classList.remove('primed', 'firing', 'held');
       pull.style.transition = 'none';
       pull.style.opacity = '0';
       body.style.transition = 'none';
@@ -5839,6 +5848,9 @@
         raw: 0,
         dx: 0,
         primed: false,
+        primedAt: 0,
+        held: false,
+        holdTimer: 0,
         lastX: e.clientX,
         prevX: candidate.prevX,
         lastT: performance.now(),
@@ -5982,6 +5994,23 @@
       if (primed !== s.primed) {
         s.primed = primed;
         els.newListPull.classList.toggle('primed', primed);
+        clearTimeout(s.holdTimer);
+        s.holdTimer = 0;
+        if (primed) {
+          s.primedAt = performance.now();
+          s.held = false;
+          els.newListPull.classList.remove('held');
+          s.holdTimer = setTimeout(() => {
+            s.holdTimer = 0;
+            if (swipeState !== s || !s.primed) return;
+            s.held = true;
+            els.newListPull.classList.add('held');
+          }, PULL_HOLD_MS);
+        } else {
+          s.primedAt = 0;
+          s.held = false;
+          els.newListPull.classList.remove('held');
+        }
       }
       return;
     }
@@ -6126,7 +6155,11 @@
   function finishPullSwipe(s, cancelled) {
     const body = els.listBody;
     const pull = els.newListPull;
-    if (cancelled || !s.primed) {
+    clearTimeout(s.holdTimer);
+    s.holdTimer = 0;
+    const held = s.held || (s.primed && s.primedAt > 0 && performance.now() - s.primedAt >= PULL_HOLD_MS);
+    pull.classList.remove('held');
+    if (cancelled || !s.primed || !held) {
       els.list.style.setProperty('--swipe-duration', '230ms');
       body.style.transition = 'transform var(--swipe-duration) var(--swipe-ease)';
       pull.classList.remove('primed');
@@ -6138,7 +6171,7 @@
         body.style.transform = '';
         body.style.opacity = '';
         body.classList.remove('swiping');
-        pull.classList.remove('primed', 'firing');
+        pull.classList.remove('primed', 'firing', 'held');
         pull.style.transition = '';
         pull.style.opacity = '';
         els.list.style.removeProperty('--swipe-duration');
@@ -6217,7 +6250,7 @@
       body.style.opacity = '';
       body.classList.remove('swiping');
       clone.remove();
-      pull.classList.remove('primed', 'firing');
+      pull.classList.remove('primed', 'firing', 'held');
       pull.style.transition = '';
       pull.style.opacity = '';
       els.list.style.removeProperty('--swipe-duration');

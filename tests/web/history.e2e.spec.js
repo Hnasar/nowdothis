@@ -685,7 +685,33 @@ test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('swiping left pulls to reveal a primed new-list button and archives on release', async ({ page }) => {
+test('a quick left flick never archives or creates a new list', async ({ page }) => {
+  await page.locator('#input').fill('pending task - 5');
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 12, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - dx);
+  await expect(page.locator('#new-list-pull')).toHaveClass(/primed/);
+  await fire('pointerup', startX - dx);
+  await page.waitForTimeout(350);
+  await expect(page.locator('#input')).toHaveValue('pending task - 5');
+  expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+  await expect(page.locator('#new-list-pull')).not.toHaveClass(/primed|held|firing/);
+  await expect(page.locator('#new-list-pull')).toHaveCSS('opacity', '0');
+  expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
+});
+
+test('holding a primed left pull archives and starts a new list', async ({ page }) => {
   await page.locator('#input').fill('pending task - 5');
   await expect(page.locator('#history-dots')).toBeVisible();
   expect(await dotsState(page)).toMatchObject({ count: 1, active: 0, label: 'Current list, 1 of 1' });
@@ -772,6 +798,7 @@ test('swiping left pulls to reveal a primed new-list button and archives on rele
   await fire('pointerdown', startX);
   await fire('pointermove', startX - 190);
   await expect.poll(async () => (await pullState()).primed).toBe(true);
+  await expect(page.locator('#new-list-pull')).toHaveClass(/held/);
   await fire('pointerup', startX - 190);
   const firing = await page.evaluate(() => ({
     firing: document.getElementById('new-list-pull').classList.contains('firing'),
