@@ -86,7 +86,7 @@ Now do this
   - all tasks are finished and the user leaves the finished screen (`restart`, `edit` → new run/clear, `new list`), or
   - the user clears the list (`edit` → `clear`), or
   - the current list is replaced (import/share/new list).
-- A run with **zero completed tasks** is discarded (not shown in history).
+- A run with **zero completed tasks** is discarded (not shown in history), except that an explicit swipe-left new-list pull archives the current non-empty draft as a partial run.
 - A run with at least one completed task is saved as a snapshot:
   - Finished runs are marked completed.
   - Partially completed runs are kept and marked partial.
@@ -170,7 +170,7 @@ Add Playwright e2e tests:
 5. Partial run: complete one task, clear list → history shows partial run with pending task unmarked and correct stats.
 6. Undo from finished screen rolls back the archived run; zero-completion runs never appear.
 7. Reload persistence: history survives reload; malformed `localStorage` history falls back safely.
-8. Settings clear history: confirm empties history, hides the dot visualizer, hides past view, and leaves live list intact.
+8. Settings clear history: confirm empties history, hides past view, and leaves the live list intact (the single live dot remains).
 9. Privacy: share link generation and feedback submission payloads do not contain history drafts.
 10. Mobile viewport: dots stay centered under the editor, past view doesn't horizontally scroll, text/time labels stay in bounds, wrap arrows still work.
 

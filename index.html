@@ -1954,7 +1954,8 @@
   const VAPID_PUBLIC_KEY = 'BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ';
   const PUSH_DEVICE_KEY = 'nowdothis.deviceId';
   let alarmEnabled = false;
-  let waitAlarmEnabled = false;
+  try { alarmEnabled = localStorage.getItem(ALARM_KEY) === '1'; } catch {}
+  let waitAlarmEnabled = alarmEnabled;
   let defaultMinutes = 25;
   try {
     const savedDefault = parseInt(localStorage.getItem(DEFAULT_KEY) || '', 10);
@@ -1962,7 +1963,7 @@
   } catch {}
   els.defaultMin.value = defaultMinutes;
   function refreshAfterDefaultChange() {
-    if (els.list.classList.contains('active')) {
+    if (historyPos === 0 && els.list.classList.contains('active')) {
       updateCount();
       updateShadows();
     }
@@ -2005,15 +2006,16 @@
   let state = { tasks: [], index: 0 };
   let booting = true;
   let historyPos = 0;
+  let historyViewRun = null;
   let liveEditorScrollTop = 0;
   let scrubState = null;
-  let scrubCandidate = null;
   let scrubSettleTimer = 0;
   let scrubAnimTimer = 0;
   let undoAnimTimer = 0;
   let deletingPage = false;
   let deleteTimer = 0;
   let deleteCleanupTimer = 0;
+  let deleteEpoch = 0;
   let pendingDeleteUndo = null;
 
   // ---- share links (#l=<deflate-raw base64url>) ----
@@ -2321,7 +2323,7 @@
 
   // tasks to share: the editor contents if the list is showing, otherwise the saved list
   function shareableTasks() {
-    if (els.list.classList.contains('active')) return parse(els.input.value);
+    if (els.list.classList.contains('active') && historyPos === 0) return parse(els.input.value);
     return state.tasks;
   }
 
@@ -2374,6 +2376,7 @@
     if (!tasks.length) throw new Error('empty list');
     if (!confirmImport(tasks)) return false;
     archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
+    freezeTimer();
     const next = tasks.findIndex((t) => !t.done);
     state = { tasks, index: next === -1 ? tasks.length : next };
     stopCameraScan();
@@ -2606,6 +2609,7 @@
     if (els.list.classList.contains('active')) {
       e.preventDefault();
       e.stopPropagation();
+      flushSwipeSettle();
       if (deletingPage) cancelDeleteAnimation(true);
       if (historyPos > 0) setHistoryPos(0);
       else els.ready.click();
@@ -3019,8 +3023,72 @@
     const s = total % 60;
     return h > 0 ? `+${h}:${pad(m)}:${pad(s)}` : `+${pad(m)}:${pad(s)}`;
   }
+  function plannedDefaultMinutes() {
+    if (historyPos > 0 && historyViewRun && Number.isFinite(historyViewRun.defaultMinutes) && historyViewRun.defaultMinutes > 0) {
+      return historyViewRun.defaultMinutes;
+    }
+    if (Number.isFinite(state.runDefaultMinutes) && state.runDefaultMinutes > 0) {
+      return state.runDefaultMinutes;
+    }
+    return defaultMinutes;
+  }
   function plannedSecondsForTask(task) {
-    return Math.max(1, Math.round(((task && task.minutes) || defaultMinutes) * 60));
+    return Math.max(1, Math.round(((task && task.minutes) || plannedDefaultMinutes()) * 60));
+  }
+  function taskFingerprint(task) {
+    return `${task.done ? 'x' : 'o'}\u0000${task.text}\u0000${task.minutes ?? ''}\u0000${task.start ?? ''}`;
+  }
+  function reconcileParsedTasks(parsed, previous) {
+    const queues = new Map();
+    const previousDone = [];
+    for (const old of previous || []) {
+      if (!old || typeof old !== 'object' || typeof old.id !== 'string') continue;
+      const key = taskFingerprint(old);
+      if (!queues.has(key)) queues.set(key, []);
+      queues.get(key).push(old);
+      if (old.done) previousDone.push(old);
+    }
+    return parsed.map((task) => {
+      const next = { ...task };
+      const key = taskFingerprint(next);
+      const queue = queues.get(key);
+      let old = queue && queue.length ? queue.shift() : null;
+      if (old) {
+        const idx = previousDone.indexOf(old);
+        if (idx >= 0) previousDone.splice(idx, 1);
+      } else if (next.done) {
+        const idx = previousDone.findIndex((candidate) => (
+          (candidate.minutes ?? null) === (next.minutes ?? null) &&
+          (candidate.start ?? null) === (next.start ?? null)
+        ));
+        if (idx >= 0) old = previousDone.splice(idx, 1)[0];
+      }
+      if (old) {
+        next.id = old.id;
+        if (typeof old.completedAt === 'number' && Number.isFinite(old.completedAt)) next.completedAt = old.completedAt;
+        if (old.skipWait) next.skipWait = old.skipWait;
+        if (next.done && next.actualSeconds == null && typeof old.actualSeconds === 'number') next.actualSeconds = old.actualSeconds;
+      }
+      if (typeof next.id !== 'string') next.id = newId();
+      if (next.done && next.actualSeconds == null) {
+        next.actualSeconds = next.minutes ? Math.round(next.minutes * 60) : null;
+      }
+      return next;
+    });
+  }
+  function activeTimerTask() {
+    if (!(typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0)) return null;
+    const tasks = state.tasks || [];
+    let index = -1;
+    if (typeof state.timerTaskId === 'string') {
+      index = tasks.findIndex((task) => task && task.id === state.timerTaskId);
+      if (index < 0) return null;
+    } else if (Number.isInteger(state.timerIndex) && state.timerIndex >= 0 && state.timerIndex < tasks.length) {
+      index = state.timerIndex;
+    }
+    const task = tasks[index];
+    if (!task || task.done) return null;
+    return { index, task, startedAt: state.timerStartedAt };
   }
   function actualSecondsForPace(task) {
     return task && typeof task.actualSeconds === 'number' && Number.isFinite(task.actualSeconds)
@@ -3028,10 +3096,7 @@
       : plannedSecondsForTask(task);
   }
   function plannedTimeline(tasks, runStartMs, nowMs = Date.now()) {
-    const probe = tasks.map((raw) => {
-      const task = typeof raw === 'string' ? parseLine(raw) : raw;
-      return task ? { ...task, done: false } : task;
-    });
+    const probe = tasks.map((raw) => (typeof raw === 'string' ? parseLine(raw) : raw));
     const origin = Number.isFinite(runStartMs) && runStartMs > 0 ? runStartMs : nowMs;
     const rollTomorrow = shouldRollTimedToTomorrow(probe, origin);
     let cursor = origin;
@@ -3072,13 +3137,11 @@
     }
     if (!doneCount) return { delta: 0, done: 0 };
     if (waiting || waitAnchorMs) return { delta: lastDoneBank, done: doneCount };
-    const index = state.index;
-    const current = typeof tasks[index] === 'string' ? parseLine(tasks[index]) : tasks[index];
-    const startedMs = typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0 ? state.timerStartedAt : 0;
-    if (current && !current.done && startedMs > 0 && plan[index]) {
-      const plannedMs = plannedSecondsForTask(current) * 1000;
-      const projectedFinish = Math.max(nowMs, startedMs + plannedMs);
-      return { delta: Math.round((projectedFinish - plan[index].finishMs) / 1000), done: doneCount };
+    const active = activeTimerTask();
+    if (active && plan[active.index]) {
+      const plannedMs = plannedSecondsForTask(active.task) * 1000;
+      const projectedFinish = Math.max(nowMs, active.startedAt + plannedMs);
+      return { delta: Math.round((projectedFinish - plan[active.index].finishMs) / 1000), done: doneCount };
     }
     return { delta: lastDoneBank, done: doneCount };
   }
@@ -3133,7 +3196,7 @@
   function totalTaskMinutes() {
     return state.tasks.reduce((sum, t) => {
       if (t && t.done && typeof t.actualSeconds === 'number') return sum + t.actualSeconds / 60;
-      return sum + ((t && t.minutes) || defaultMinutes);
+      return sum + ((t && t.minutes) || plannedDefaultMinutes());
     }, 0);
   }
   function formatTotalMinutes(mins) {
@@ -3225,7 +3288,7 @@
     }
     if (startedAt) {
       const end = new Date(startedAt + goalSec * 1000);
-      const allEnd = new Date(projectEnd(state.tasks, end.getTime(), state.index + 1));
+      const allEnd = new Date(projectEnd(state.tasks, Math.max(now, end.getTime()), state.index + 1, null, now));
       els.timerNow.textContent = nowLabel;
       els.timerEnd.textContent = shortTimeFmt.format(end);
       els.timerAllEnd.textContent = shortTimeFmt.format(allEnd);
@@ -3241,20 +3304,36 @@
   function scheduleAlarmTimeout() {
     clearTimeout(alarmTimeoutId);
     alarmTimeoutId = 0;
-    if (!startedAt || waitAnchorMs) return;
-    const target = startedAt + goalSec * 1000;
+    if (waitAnchorMs) return;
+    const active = activeTimerTask();
+    if (!active || state.alarmFired) return;
+    const fireAt = active.startedAt + plannedSecondsForTask(active.task) * 1000;
     const check = () => {
       alarmTimeoutId = 0;
-      if (!startedAt || waitAnchorMs) return;
-      if (Date.now() >= target) {
+      if (waitAnchorMs) return;
+      const current = activeTimerTask();
+      if (!current || state.alarmFired) return;
+      const plannedSec = plannedSecondsForTask(current.task);
+      const due = current.startedAt + plannedSec * 1000;
+      if (Date.now() < due) {
+        alarmTimeoutId = setTimeout(check, Math.max(1, due - Date.now() + 2));
+        return;
+      }
+      if (els.focus.classList.contains('active') && startedAt) {
         renderTimer();
         return;
       }
-      alarmTimeoutId = setTimeout(check, Math.max(1, target - Date.now() + 2));
+      state.alarmFired = true;
+      alarmFired = true;
+      save();
+      if (!booting && alarmEnabled && !(document.hidden && pushArmed)) {
+        const message = alarmCopy('done', current.task.text, plannedSec);
+        triggerAlarm(message.title, message.body, alarmTag(due));
+      }
     };
-    const delay = target - Date.now();
+    const delay = fireAt - Date.now();
     if (delay <= 0) {
-      renderTimer();
+      check();
       return;
     }
     alarmTimeoutId = setTimeout(check, delay + 2);
@@ -3262,7 +3341,7 @@
   function startTimer(task, animate = true, restoreAt = 0) {
     const restoring = restoreAt > 0;
     alarmFired = restoring ? !!state.alarmFired : false;
-    goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
+    goalSec = plannedSecondsForTask(task);
     const goalText = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.textContent = goalText;
     if (animate) {
@@ -3274,10 +3353,12 @@
       }
       scheduleGoalFlashClear();
     }
+    if (typeof task.id !== 'string') task.id = newId();
     startedAt = restoring ? restoreAt : Date.now();
     state.timerStartedAt = startedAt;
     state.timerIndex = state.index;
-    state.waitUntil = null;
+    state.timerTaskId = task.id;
+    delete state.waitUntil;
     state.alarmFired = alarmFired || false;
     save();
     updateCurrentPush();
@@ -3288,20 +3369,21 @@
     clearInterval(timerId);
     timerId = setInterval(renderTimer, 1000);
   }
-  function freezeTimer() {
+  function freezeTimer(preservePush = false) {
     clearInterval(timerId);
     timerId = 0;
     clearTimeout(alarmTimeoutId);
     alarmTimeoutId = 0;
     startedAt = 0;
-    if ('timerStartedAt' in state) delete state.timerStartedAt;
-    if ('timerIndex' in state) delete state.timerIndex;
-    if ('alarmFired' in state) delete state.alarmFired;
+    delete state.timerStartedAt;
+    delete state.timerIndex;
+    delete state.timerTaskId;
+    delete state.alarmFired;
     alarmFired = false;
-    cancelPush();
+    if (!preservePush) cancelPush();
   }
-  function stopTimer() {
-    freezeTimer();
+  function stopTimer(preservePush = false) {
+    freezeTimer(preservePush);
     stopWaiting();
     save();
     clearTimeout(idleId);
@@ -3374,7 +3456,7 @@
   }
 
   function parseInlineTime(text) {
-    const m = text.match(/^((?:\d{1,2}:\d{2}\s*(?:am|pm)?)|(?:\d{1,2}\s*(?:am|pm))|(?:\d{1,2}))\s*:\s*(.+)$/i);
+    const m = text.match(/^((?:\d{1,2}:\d{2}\s*(?:am|pm)?)|(?:\d{1,2}\s*(?:am|pm))|(?:\d{1,2}))\s*:(?!\s*\d)\s*(.+)$/i);
     if (!m) return null;
     const time = parseTimeToken(m[1]);
     if (time == null) return null;
@@ -3480,7 +3562,7 @@
       if (start != null) {
         task.start = start;
         pendingAnchor = null;
-      } else if (pendingAnchor != null && !done) {
+      } else if (pendingAnchor != null) {
         task.start = pendingAnchor;
         pendingAnchor = null;
       }
@@ -3503,12 +3585,12 @@
     return parseDocument(text).filter((e) => e.task).map((e) => e.task);
   }
 
-  function anchorMsFor(startMin, base = Date.now()) {
+  function anchorMsFor(startMin, base = Date.now(), referenceMs = base) {
     const d = new Date(base);
     const mins = ((Math.round(startMin) % 1440) + 1440) % 1440;
     d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
     let time = d.getTime();
-    if (time < base - 12 * 3600 * 1000) {
+    if (time < referenceMs - 12 * 3600 * 1000) {
       const next = new Date(time);
       next.setDate(next.getDate() + 1);
       time = next.getTime();
@@ -3525,29 +3607,30 @@
   }
 
   function shouldRollTimedToTomorrow(tasks, nowMs = Date.now()) {
-    const pendingTimed = tasks.filter((t) => t && !t.done && t.start != null);
-    if (!pendingTimed.length) return false;
+    const pending = tasks.filter((t) => t && !t.done);
+    if (!pending.length) return false;
+    if (pending.some((t) => t.start == null)) return false;
     const now = new Date(nowMs);
     const currentMinute = now.getHours() * 60 + now.getMinutes();
     const nowMins = currentMinute + now.getSeconds() / 60;
-    if (pendingTimed.some((t) => t.start >= currentMinute)) return false;
-    const last = pendingTimed[pendingTimed.length - 1];
-    const endMins = last.start + (last.minutes || defaultMinutes);
+    if (pending.some((t) => t.start >= currentMinute)) return false;
+    const last = pending[pending.length - 1];
+    const endMins = last.start + (last.minutes || plannedDefaultMinutes());
     return endMins <= nowMins;
   }
 
   function activeScheduleState(nowMs = Date.now()) {
-    if (!(state.timerStartedAt > 0) || state.timerIndex !== state.index) return null;
-    const task = state.tasks[state.index];
-    if (typeof task === 'string') return null;
-    if (!task || task.done) return null;
-    const plannedMs = plannedSecondsForTask(task) * 1000;
-    const elapsedMs = Math.max(0, nowMs - state.timerStartedAt);
-    return { index: state.index, remainingMs: Math.max(0, plannedMs - elapsedMs) };
+    if (historyPos > 0) return null;
+    const active = activeTimerTask();
+    if (!active) return null;
+    const plannedMs = plannedSecondsForTask(active.task) * 1000;
+    const elapsedMs = Math.max(0, nowMs - active.startedAt);
+    return { index: active.index, startedMs: active.startedAt, remainingMs: Math.max(0, plannedMs - elapsedMs) };
   }
 
   function scheduleTimeline(tasks, fromMs, fromIndex = 0, active = null, nowMs = Date.now()) {
-    const rollTomorrow = shouldRollTimedToTomorrow(tasks.slice(fromIndex), nowMs);
+    const rollTasks = tasks.slice(fromIndex).filter((t, offset) => !(active && active.index === fromIndex + offset));
+    const rollTomorrow = shouldRollTimedToTomorrow(rollTasks, nowMs);
     let cursor = fromMs;
     const slots = [];
     for (let i = 0; i < tasks.length; i++) {
@@ -3559,13 +3642,14 @@
       const isActive = !!(active && active.index === i);
       const dur = isActive
         ? Math.max(0, active.remainingMs)
-        : Math.max(0, (t.minutes || defaultMinutes) * 60000);
+        : Math.max(0, (t.minutes || plannedDefaultMinutes()) * 60000);
       let startMs = cursor;
       let conflict = false;
       if (t.start != null) {
-        const anchor = rollTomorrow ? anchorOnTomorrow(t.start, nowMs) : anchorMsFor(t.start, cursor);
+        const anchor = rollTomorrow ? anchorOnTomorrow(t.start, nowMs) : anchorMsFor(t.start, cursor, nowMs);
         if (isActive) {
-          conflict = cursor - anchor >= 60000;
+          const resolvedStart = active.startedMs > 0 ? active.startedMs : cursor;
+          conflict = resolvedStart - anchor >= 60000;
         } else {
           startMs = Math.max(cursor, anchor);
           conflict = startMs - anchor >= 60000;
@@ -3617,6 +3701,10 @@
   function updateNowSeparator(entries, lineDivs) {
     const separator = els.nowSeparator;
     if (!separator) return;
+    if (historyPos > 0) {
+      separator.hidden = true;
+      return;
+    }
     if (entries && lineDivs) {
       let seenPending = false;
       let doneBefore = false;
@@ -3645,7 +3733,7 @@
     const nowMs = Date.now();
     const entries = parseDocument(els.input.value);
     const tasks = entries.filter((e) => e.task).map((e) => e.task);
-    const schedule = computeSchedule(tasks, nowMs, activeScheduleState(nowMs));
+    const schedule = computeSchedule(tasks, nowMs, historyPos > 0 ? null : activeScheduleState(nowMs));
     const byLine = new Map();
     const conflictLines = new Set();
     const doneLines = new Set();
@@ -3763,11 +3851,16 @@
                 : null;
               if (typeof t.completedAt === 'number' && Number.isFinite(t.completedAt)) out.completedAt = t.completedAt;
             }
+            if (typeof t.id === 'string' && t.id) out.id = t.id;
             return out.text ? out : null;
           }
           return null;
         })
-        .filter(Boolean);
+        .filter(Boolean)
+        .map((task) => {
+          if (!task.id) task.id = newId();
+          return task;
+        });
       let index = Math.min(Math.max(0, raw.index | 0), tasks.length);
       // migrate lists saved before completion tracking
       for (let i = 0; i < index; i++) if (!tasks[i].done) tasks[i].done = true;
@@ -3776,23 +3869,34 @@
       if (typeof raw.draft === 'string') state.draft = raw.draft;
       if (typeof raw.runId === 'string' && raw.runId) state.runId = raw.runId;
       if (typeof raw.runStartedAt === 'number' && raw.runStartedAt > 0) state.runStartedAt = raw.runStartedAt;
+      if (typeof raw.runDefaultMinutes === 'number' && Number.isFinite(raw.runDefaultMinutes) && raw.runDefaultMinutes > 0 && raw.runDefaultMinutes <= 1440) {
+        state.runDefaultMinutes = Math.round(raw.runDefaultMinutes);
+      }
       if (raw.runArchived) state.runArchived = true;
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) state.timerStartedAt = raw.timerStartedAt;
       if (typeof raw.timerStartedAt === 'number' && raw.timerStartedAt > 0) {
-        state.timerIndex = Number.isInteger(raw.timerIndex) && raw.timerIndex >= 0 ? raw.timerIndex : index;
+        let timerIndex = Number.isInteger(raw.timerIndex) && raw.timerIndex >= 0 && raw.timerIndex < tasks.length ? raw.timerIndex : index;
+        let timerTask = tasks[timerIndex];
+        if (typeof raw.timerTaskId === 'string' && tasks.some((task) => task.id === raw.timerTaskId)) {
+          state.timerTaskId = raw.timerTaskId;
+          timerIndex = tasks.findIndex((task) => task.id === raw.timerTaskId);
+          timerTask = tasks[timerIndex];
+        } else if (timerTask) {
+          state.timerTaskId = timerTask.id;
+        }
+        if (!timerTask || timerTask.done) {
+          delete state.timerStartedAt;
+          delete state.timerIndex;
+          delete state.timerTaskId;
+        } else {
+          state.timerIndex = timerIndex;
+          state.index = timerIndex;
+        }
       }
       if (typeof raw.waitUntil === 'number' && raw.waitUntil > 0) state.waitUntil = raw.waitUntil;
       if (typeof raw.waitStartedAt === 'number' && raw.waitStartedAt > 0) state.waitStartedAt = raw.waitStartedAt;
       if (raw.alarmFired) state.alarmFired = true;
-      if (state.timerStartedAt || state.waitUntil) {
-        let savedAlarm = false;
-        try { savedAlarm = localStorage.getItem(ALARM_KEY) === '1'; } catch {}
-        if (savedAlarm) {
-          alarmEnabled = true;
-          updateAlarmButton();
-        }
-      }
-      waitAlarmEnabled = alarmEnabled;
+      waitAlarmEnabled = typeof raw.waitAlarmEnabled === 'boolean' ? raw.waitAlarmEnabled : alarmEnabled;
     } catch {}
   }
 
@@ -3807,7 +3911,7 @@
     if (state.tasks.length) {
       const expectedMins = state.tasks.reduce((sum, t) => {
         const task = typeof t === 'string' ? parseLine(t) : t;
-        return sum + ((task && task.minutes) || defaultMinutes);
+        return sum + ((task && task.minutes) || plannedDefaultMinutes());
       }, 0);
       const actualSecs = state.tasks.reduce((sum, raw) => {
         const task = typeof raw === 'string' ? parseLine(raw) : raw;
@@ -3854,8 +3958,16 @@
     } else {
       stopCelebration();
     }
-    if (name !== 'focus') {
+    if (name === 'finished') {
       stopTimer();
+    } else if (name === 'list') {
+      clearInterval(timerId);
+      timerId = 0;
+      clearTimeout(idleId);
+      idleId = 0;
+      startedAt = 0;
+      els.timer.hidden = true;
+      document.body.classList.remove('idle');
     } else {
       els.timer.hidden = false;
       wake();
@@ -3863,12 +3975,12 @@
   }
 
   function currentTask() {
-    const t = state.tasks[state.index];
+    let t = state.tasks[state.index];
     if (typeof t === 'string') {
-      const converted = parseLine(t);
-      state.tasks[state.index] = converted;
-      return converted;
+      t = parseLine(t);
+      state.tasks[state.index] = t;
     }
+    if (t && typeof t.id !== 'string') t.id = newId();
     return t;
   }
 
@@ -3879,7 +3991,9 @@
     return `${clean(minutes * 60)}s`;
   }
   function formatActualSecondsToken(seconds) {
-    return formatDurationToken(Math.max(1, Math.round(seconds)) / 60);
+    const rounded = Math.round(seconds);
+    if (rounded <= 0) return '0s';
+    return formatDurationToken(rounded / 60);
   }
 
   function taskLine(t) {
@@ -3901,22 +4015,26 @@
     const indentMatch = raw.match(/^\s*/);
     const indent = indentMatch ? indentMatch[0] : '';
     let rest = raw.slice(indent.length);
+    const heading = rest.match(/^#{1,6}\s+/);
+    const headingPrefix = heading ? heading[0] : '';
+    rest = rest.slice(headingPrefix.length);
     const bullet = rest.match(/^[-*•]\s+/);
     const bulletPrefix = bullet ? bullet[0] : '';
     rest = rest.slice(bulletPrefix.length);
     const check = rest.match(/^\[([ xX]?)\]\s+/);
+    const prefix = `${indent}${headingPrefix}${bulletPrefix}`;
     let line = raw;
     if (done) {
       if (check) {
-        if (!/x/i.test(check[1])) line = `${indent}${bulletPrefix}${rest.replace(/^\[[ xX]?\]/, '[x]')}`;
+        if (!/x/i.test(check[1])) line = `${prefix}${rest.replace(/^\[[ xX]?\]/, '[x]')}`;
       } else {
-        line = `${indent}${bulletPrefix}[x] ${rest}`;
+        line = `${prefix}[x] ${rest}`;
       }
       if (task && typeof task.actualSeconds === 'number' && Number.isFinite(task.actualSeconds) && task.actualSeconds >= 0) {
         line = `${line.replace(TOOK_SUFFIX_RE, '').replace(/\s+$/, '')} took ${formatActualSecondsToken(task.actualSeconds)}`;
       }
     } else {
-      if (check && /x/i.test(check[1])) line = `${indent}${bulletPrefix}${rest.slice(check[0].length)}`;
+      if (check && /x/i.test(check[1])) line = `${prefix}${rest.slice(check[0].length)}`;
       line = line.replace(TOOK_SUFFIX_RE, '');
     }
     return line;
@@ -3950,6 +4068,9 @@
       : tasks.filter((t) => t.done).length;
     const expectedMinutes = Number.isFinite(run.expectedMinutes) && run.expectedMinutes >= 0 ? run.expectedMinutes : 0;
     const actualSeconds = Number.isFinite(run.actualSeconds) && run.actualSeconds >= 0 ? run.actualSeconds : 0;
+    const defaultMins = Number.isFinite(run.defaultMinutes) && run.defaultMinutes > 0 && run.defaultMinutes <= 1440
+      ? Math.round(run.defaultMinutes)
+      : null;
     return {
       id: run.id,
       startedAt,
@@ -3960,6 +4081,7 @@
       completedTasks,
       expectedMinutes,
       actualSeconds,
+      defaultMinutes: defaultMins,
       tasks,
     };
   }
@@ -4062,7 +4184,7 @@
       completedAt: typeof t.completedAt === 'number' && Number.isFinite(t.completedAt) ? t.completedAt : null,
     }));
     const completedTasks = tasks.filter((t) => t.done).length;
-    const expectedMinutes = state.tasks.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
+    const expectedMinutes = state.tasks.reduce((sum, t) => sum + (t.minutes || plannedDefaultMinutes()), 0);
     const actualSeconds = tasks.reduce((sum, t) => sum + (t.done ? actualSecondsForPace(t) : 0), 0);
     const endedAt = Date.now();
     return {
@@ -4075,6 +4197,7 @@
       completedTasks,
       expectedMinutes,
       actualSeconds,
+      defaultMinutes: plannedDefaultMinutes(),
       tasks,
     };
   }
@@ -4085,6 +4208,7 @@
       state.runId = newId();
       state.runStartedAt = Date.now();
     }
+    if (!Number.isFinite(state.runDefaultMinutes)) state.runDefaultMinutes = defaultMinutes;
     const completedTasks = state.tasks.filter((t) => t.done).length;
     if (!completedTasks && !force) return null;
     const store = loadHistoryStore();
@@ -4116,6 +4240,7 @@
     if (!state.runId || state.runArchived) {
       state.runId = newId();
       state.runStartedAt = Date.now();
+      state.runDefaultMinutes = defaultMinutes;
       delete state.runArchived;
       return;
     }
@@ -4123,9 +4248,11 @@
     if (store.runs.some((run) => run.id === state.runId)) {
       state.runId = newId();
       state.runStartedAt = Date.now();
+      state.runDefaultMinutes = defaultMinutes;
       delete state.runArchived;
-    } else if (!state.runStartedAt) {
-      state.runStartedAt = Date.now();
+    } else {
+      if (!state.runStartedAt) state.runStartedAt = Date.now();
+      if (!Number.isFinite(state.runDefaultMinutes)) state.runDefaultMinutes = defaultMinutes;
     }
   }
 
@@ -4165,8 +4292,10 @@
     return lines.join('\n');
   }
   function reuseHistoryRun(run) {
+    flushSwipeSettle();
     if (state.tasks.length && !confirm('Replace current list with this one?')) return;
     archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
+    freezeTimer();
     const text = historyDraftWithoutDone(run.draft);
     const tasks = parse(text);
     state = { tasks, index: 0, draft: text };
@@ -4174,6 +4303,7 @@
     renderList();
   }
   function cancelDeleteAnimation(showPendingUndo = false) {
+    deleteEpoch++;
     clearTimeout(deleteTimer);
     deleteTimer = 0;
     clearTimeout(deleteCleanupTimer);
@@ -4186,7 +4316,9 @@
     if (showPendingUndo && pending) showHistoryUndo(pending.run, pending.index, pending.pos);
   }
   function deleteHistoryRun(run, pos) {
+    flushSwipeSettle();
     if (deletingPage) return;
+    hideHistoryUndo();
     const store = loadHistoryStore();
     const index = store.runs.findIndex((r) => r.id === run.id);
     if (index < 0) return;
@@ -4194,6 +4326,7 @@
     saveHistoryStore(store);
     pendingDeleteUndo = { run: removed, index, pos };
     deletingPage = true;
+    const epoch = ++deleteEpoch;
     const body = els.listBody;
     clearScrubAnimation();
     clearMetaGhosts();
@@ -4206,6 +4339,7 @@
     const slideFromRight = index === 0;
     deleteTimer = setTimeout(() => {
       deleteTimer = 0;
+      if (epoch !== deleteEpoch) return;
       const listRect = els.list.getBoundingClientRect();
       const metaRect = els.editorMeta.getBoundingClientRect();
       const metaGhost = cloneMetaRow('meta-ghost');
@@ -4229,6 +4363,7 @@
       if (undoData) showHistoryUndo(undoData.run, undoData.index, undoData.pos);
       deleteCleanupTimer = setTimeout(() => {
         deleteCleanupTimer = 0;
+        if (epoch !== deleteEpoch) return;
         deletingPage = false;
         body.classList.remove('delete-in-right', 'delete-in-left');
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
@@ -4243,6 +4378,8 @@
   }
 
   function renderHistoryRun(run) {
+    flushSwipeSettle();
+    historyViewRun = run;
     els.input.readOnly = true;
     els.input.tabIndex = -1;
     els.input.inputMode = 'none';
@@ -4260,6 +4397,7 @@
   }
 
   function setHistoryPos(pos) {
+    flushSwipeSettle();
     const runs = loadHistoryStore().runs;
     const nextPos = Math.max(0, Math.min(pos, runs.length));
     if (nextPos > 0 && historyPos === 0) liveEditorScrollTop = els.editor.scrollTop;
@@ -4271,11 +4409,6 @@
     }
     renderHistoryRun(runs[runs.length - historyPos]);
     updateHistoryDots();
-  }
-
-  function goLiveFromHistory() {
-    if (historyPos <= 0) return;
-    setHistoryPos(0);
   }
 
   function editorTextFromState() {
@@ -4299,7 +4432,10 @@
     return lines.join('\n');
   }
   function renderList() {
+    flushSwipeSettle();
+    hideHistoryUndo();
     historyPos = 0;
+    historyViewRun = null;
     const text = editorTextFromState();
     state.draft = text;
     els.input.readOnly = false;
@@ -4323,9 +4459,9 @@
     const tasks = parse(els.input.value);
     const open = tasks.filter((t) => !t.done);
     els.clear.hidden = !tasks.length || open.length > 0;
-    if (!tasks.length) { els.count.textContent = ''; return; }
-    if (!open.length) { els.count.textContent = 'all done'; return; }
-    const mins = open.reduce((sum, t) => sum + (t.minutes || defaultMinutes), 0);
+    if (!tasks.length) { els.count.textContent = ''; updateNowSeparator(); return; }
+    if (!open.length) { els.count.textContent = 'all done'; updateNowSeparator(); return; }
+    const mins = open.reduce((sum, t) => sum + (t.minutes || plannedDefaultMinutes()), 0);
     const nowMs = Date.now();
     const end = new Date(projectEnd(tasks, nowMs, 0, activeScheduleState(nowMs), nowMs));
     const durationLabel = formatCompactDuration(mins);
@@ -4333,7 +4469,10 @@
     updateNowSeparator();
   }
   setInterval(() => {
-    if (els.list.classList.contains('active') && historyPos === 0) updateCount();
+    if (els.list.classList.contains('active') && historyPos === 0) {
+      updateCount();
+      updateShadows();
+    }
   }, 10000);
 
   let pushEpoch = 0;
@@ -4419,14 +4558,24 @@
   }
   function schedulePush(fireAt, title, body, tag) {
     const epoch = ++pushEpoch;
-    pushAttempted = true;
-    if (!currentAlarmEnabled() || !PUSH_ENDPOINT || !(fireAt > Date.now() + 500)) {
-      if (!currentAlarmEnabled() || !PUSH_ENDPOINT) cancelPush();
+    if (!currentAlarmEnabled() || !PUSH_ENDPOINT) {
+      pushAttempted = false;
+      cancelPush();
       return;
     }
+    if (!(fireAt > Date.now() + 500)) {
+      pushAttempted = false;
+      cancelPush();
+      return;
+    }
+    pushAttempted = true;
     const rev = ++pushRev;
     getPushSubscription().then(async (sub) => {
-      if (!sub || epoch !== pushEpoch || !currentAlarmEnabled()) return;
+      if (epoch !== pushEpoch) return;
+      if (!sub || !currentAlarmEnabled()) {
+        if (epoch === pushEpoch) pushAttempted = false;
+        return;
+      }
       let json;
       try {
         json = sub.toJSON ? sub.toJSON() : {
@@ -4461,14 +4610,15 @@
     if (seconds >= 60) return `${Math.round(seconds / 60)}min`;
     return `${Math.max(1, Math.round(seconds))}s`;
   }
-  window.addEventListener('message', (event) => {
-    if (!event.data || event.data.type !== 'push-resubscribed') return;
-    pushSetupPromise = null;
-    if (currentAlarmEnabled()) updateCurrentPush();
-  });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (event) => {
-      if (!event.data || event.data.type !== 'visibility-query') return;
+      if (!event.data) return;
+      if (event.data.type === 'push-resubscribed') {
+        pushSetupPromise = null;
+        if (currentAlarmEnabled()) updateCurrentPush();
+        return;
+      }
+      if (event.data.type !== 'visibility-query') return;
       const port = event.ports && event.ports[0];
       if (port) port.postMessage({ visible: document.visibilityState === 'visible' });
     });
@@ -4495,6 +4645,7 @@
     }
   }
   document.addEventListener('visibilitychange', syncPresence);
+  window.addEventListener('pageshow', syncPresence);
   window.addEventListener('pagehide', () => {
     clearInterval(presenceTimer);
     presenceTimer = 0;
@@ -4509,30 +4660,43 @@
         body: notifyTaskName && label ? `Time to start: '${label}'` : 'Time to start',
       };
     }
-    const duration = formatAlarmDuration(durationSeconds || goalSec || defaultMinutes * 60);
+    const duration = formatAlarmDuration(durationSeconds || goalSec || plannedDefaultMinutes() * 60);
     const label = taskText ? taskText.slice(0, 80) : '';
     return {
       title: 'Nowdothis',
       body: notifyTaskName && label ? `${duration} '${label}' task` : `${duration} task`,
     };
   }
+  function pendingWaitAnchor() {
+    if (waiting && waitAnchorMs) return waitAnchorMs;
+    if (typeof state.waitUntil === 'number' && state.waitUntil > 0) return state.waitUntil;
+    return 0;
+  }
   function currentAlarmEnabled() {
-    return waiting && waitAnchorMs ? waitAlarmEnabled : alarmEnabled;
+    return pendingWaitAnchor() ? waitAlarmEnabled : alarmEnabled;
   }
   function updateCurrentPush() {
     if (!currentAlarmEnabled()) {
       cancelPush();
       return;
     }
-    if (waiting && waitAnchorMs) {
+    const waitAnchor = pendingWaitAnchor();
+    if (waitAnchor) {
       const message = alarmCopy('start', currentTask().text);
-      schedulePush(waitAnchorMs, message.title, message.body, alarmTag(waitAnchorMs));
+      const scheduleAt = Math.max(Date.now() + 500, waitAnchor - PUSH_LEAD_MS);
+      if (waitAnchor > Date.now() + 500) {
+        schedulePush(scheduleAt, message.title, message.body, alarmTag(waitAnchor));
+      } else {
+        cancelPush();
+      }
       return;
     }
-    if (startedAt) {
-      const fireAt = startedAt + goalSec * 1000;
+    const active = activeTimerTask();
+    if (active) {
+      const plannedSec = plannedSecondsForTask(active.task);
+      const fireAt = active.startedAt + plannedSec * 1000;
       if (fireAt > Date.now() + 500) {
-        const message = alarmCopy('done', currentTask().text, goalSec);
+        const message = alarmCopy('done', active.task.text, plannedSec);
         const scheduleAt = Math.max(Date.now() + 500, fireAt - PUSH_LEAD_MS);
         schedulePush(scheduleAt, message.title, message.body, alarmTag(fireAt));
       } else {
@@ -4704,6 +4868,10 @@
       els.waitAlarm.classList.remove('ringing');
       updateCurrentPush();
     }
+    if (waiting || typeof state.waitUntil === 'number') {
+      state.waitAlarmEnabled = waitAlarmEnabled;
+      save();
+    }
     updateAlarmButton();
   }
   function formatCountdown(ms) {
@@ -4767,6 +4935,7 @@
     els.waitReveal.hidden = true;
     if ('waitUntil' in state) delete state.waitUntil;
     if ('waitStartedAt' in state) delete state.waitStartedAt;
+    if ('waitAlarmEnabled' in state) delete state.waitAlarmEnabled;
     document.body.classList.remove('waiting');
   }
   function updateWaitingUI() {
@@ -4777,7 +4946,7 @@
       const shouldAlarm = waitAlarmEnabled && !(document.hidden && pushArmed);
       const nextTask = currentTask();
       stopWaiting();
-      beginFocusTask(nextTask);
+      beginFocusTask(nextTask, fireAt);
       if (shouldAlarm) {
         const message = alarmCopy('start', nextTask.text);
         triggerAlarm(message.title, message.body, alarmTag(fireAt));
@@ -4787,24 +4956,26 @@
     els.waitCountdown.textContent = formatWaitCountdown(remaining);
     renderTimer();
   }
-  function startWaiting(task, anchor, resumeStartedAt = 0) {
+  function startWaiting(task, anchor, resumeStartedAt = 0, preserveAlarm = false) {
     freezeTimer();
     const resumedStartedAt = resumeStartedAt > 0
       ? resumeStartedAt
       : (typeof state.waitStartedAt === 'number' ? state.waitStartedAt : 0);
+    const resumedWaitAlarm = typeof state.waitAlarmEnabled === 'boolean' ? state.waitAlarmEnabled : waitAlarmEnabled;
     stopWaiting();
     waiting = true;
     waitAnchorMs = anchor;
     waitStartedAt = resumedStartedAt > 0 && resumedStartedAt < anchor
       ? resumedStartedAt
       : Math.min(Date.now(), anchor);
-    waitAlarmEnabled = alarmEnabled;
+    waitAlarmEnabled = preserveAlarm ? resumedWaitAlarm : alarmEnabled;
     state.waitUntil = anchor;
     state.waitStartedAt = waitStartedAt;
+    state.waitAlarmEnabled = waitAlarmEnabled;
     state.alarmFired = false;
     save();
     updateCurrentPush();
-    goalSec = Math.max(1, Math.round((task.minutes || defaultMinutes) * 60));
+    goalSec = plannedSecondsForTask(task);
     els.timerGoal.textContent = `${pad(Math.floor(goalSec / 60))}:${pad(goalSec % 60)}`;
     els.timerGoal.classList.remove('flash');
     els.timerOf.classList.remove('flash');
@@ -4831,6 +5002,7 @@
   }
   function beginFocusTask(task, restoreAt = 0, reverse = false) {
     stopWaiting();
+    hideSplitFlash();
     els.task.hidden = false;
     els.waitLabel.hidden = true;
     els.waitCountdown.hidden = true;
@@ -4864,6 +5036,7 @@
     }
     hideSplitFlash();
     clearTimeout(shuffleId);
+    shuffleId = 0;
     els.focus.classList.remove('celebrating');
     els.focus.classList.remove('quick');
     void els.focus.offsetWidth;
@@ -4871,24 +5044,29 @@
     ensureLiveRun();
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     show('focus');
-    if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
-      if (typeof state.timerIndex !== 'number' || state.timerIndex === state.index) {
-        beginFocusTask(task, state.timerStartedAt, reverse);
+    const activeTimer = activeTimerTask();
+    if (activeTimer) {
+      if (activeTimer.index !== state.index) {
+        state.index = activeTimer.index;
+        renderFocus(reverse);
         return;
       }
-      delete state.timerStartedAt;
-      delete state.timerIndex;
-      delete state.alarmFired;
+      beginFocusTask(task, activeTimer.startedAt, reverse);
+      return;
+    }
+    if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
+      clearPersistedTimerState();
+      save();
     }
     const savedWait = typeof state.waitUntil === 'number' && state.waitUntil > 0 ? state.waitUntil : 0;
     if (task.start != null && !task.skipWait) {
       const rollTomorrow = shouldRollTimedToTomorrow(state.tasks.slice(state.index));
       const anchor = savedWait || (rollTomorrow ? anchorOnTomorrow(task.start) : anchorMsFor(task.start));
       if (Date.now() < anchor) {
-        startWaiting(task, anchor);
+        startWaiting(task, anchor, 0, !!savedWait);
         return;
       }
-      beginFocusTask(task, 0, reverse);
+      beginFocusTask(task, savedWait || 0, reverse);
       if (savedWait && waitAlarmEnabled && !booting) {
         const message = alarmCopy('start', task.text);
         triggerAlarm(message.title, message.body, alarmTag(savedWait));
@@ -4911,21 +5089,36 @@
       els.task.style.fontSize = `${size}px`;
     }
   }
+  function clearPersistedTimerState() {
+    delete state.timerStartedAt;
+    delete state.timerIndex;
+    delete state.timerTaskId;
+    delete state.alarmFired;
+  }
   function syncTasksFromInput() {
     state.draft = els.input.value;
-    const tasks = parse(els.input.value);
-    state.tasks = tasks.map((t) => t.done && t.actualSeconds == null
-      ? { ...t, actualSeconds: t.minutes ? Math.round(t.minutes * 60) : null }
-      : t);
-    const next = state.tasks.findIndex((t) => !t.done);
-    state.index = next === -1 ? state.tasks.length : next;
+    const parsed = parse(els.input.value);
+    const tasks = reconcileParsedTasks(parsed, state.tasks || []);
+    state.tasks = tasks;
+    let timerIndex = -1;
+    if (typeof state.timerStartedAt === 'number' && state.timerStartedAt > 0) {
+      const active = activeTimerTask();
+      if (active) {
+        timerIndex = active.index;
+        state.timerIndex = timerIndex;
+      } else {
+        clearPersistedTimerState();
+      }
+    }
+    const next = tasks.findIndex((task) => !task.done);
+    state.index = timerIndex >= 0 ? timerIndex : (next === -1 ? tasks.length : next);
     return state.tasks;
   }
   function handleInput() {
     if (historyPos > 0) return;
+    syncTasksFromInput();
     updateCount();
     updateShadows();
-    syncTasksFromInput();
     save();
   }
   els.input.addEventListener('input', handleInput);
@@ -5009,12 +5202,12 @@
   els.waitNow.addEventListener('click', () => {
     if (!waiting) return;
     const task = currentTask();
-    const anchor = waitAnchorMs;
+    const waitSession = { anchor: waitAnchorMs, startedAt: waitStartedAt, alarm: waitAlarmEnabled };
     task.skipWait = 1;
     save();
     stopWaiting();
     beginFocusTask(task);
-    waitUndo = { anchor };
+    waitUndo = waitSession;
     showUndoToast('wait');
   });
   updateAlarmButton();
@@ -5082,14 +5275,18 @@
   });
 
   els.ready.addEventListener('click', () => {
+    if (historyPos > 0 || swipeState || scrubState || pendingSwipeSettle || deletingPage) return;
     const tasks = syncTasksFromInput();
-    if (typeof state.timerStartedAt === 'number' && state.timerIndex !== state.index) {
-      delete state.timerStartedAt;
-      delete state.timerIndex;
-      delete state.alarmFired;
+    if (typeof state.timerStartedAt === 'number' && !activeTimerTask()) clearPersistedTimerState();
+    if (!tasks.length) {
+      clearPersistedTimerState();
+      freezeTimer();
+      save();
+      els.input.focus();
+      return;
     }
-    if (!tasks.length) { save(); els.input.focus(); return; }
     if (state.index >= state.tasks.length) {
+      if (!Number.isFinite(state.runDefaultMinutes)) state.runDefaultMinutes = defaultMinutes;
       archiveCurrentRun(true);
       save();
       show('finished');
@@ -5098,12 +5295,15 @@
     ensureLiveRun();
     save();
     renderFocus();
-    const prev = state.tasks[state.index - 1];
-    if (!waiting && state.index > 0 && prev && prev.done) showUndoToast();
+    const undoCandidate = lastTimerCompletedIndexBefore(state.index);
+    if (!waiting && undoCandidate >= 0) {
+      lastCompletedTaskId = state.tasks[undoCandidate].id;
+      showUndoToast();
+    }
   });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let shuffleId = 0;
-  let lastDoneAt = 0;
+  let lastCompletedTaskId = null;
   let activeGhost = null;
   function clearGhost() {
     if (activeGhost) {
@@ -5142,6 +5342,8 @@
     const task = currentTask();
     const now = Date.now();
     const index = state.index;
+    if (typeof task.id !== 'string') task.id = newId();
+    lastCompletedTaskId = task.id;
     if (!state.runId) {
       state.runId = newId();
       state.runStartedAt = now;
@@ -5183,6 +5385,7 @@
   }
   let undoTimeout = 0;
   let waitUndo = null;
+  let labelSwapTimeout = 0;
   function hideUndoToast() {
     clearTimeout(undoTimeout);
     undoTimeout = 0;
@@ -5201,7 +5404,7 @@
   }
   function undoStartNow() {
     if (!waitUndo) return;
-    const anchor = waitUndo.anchor;
+    const session = waitUndo;
     waitUndo = null;
     hideUndoToast();
     clearTimeout(shuffleId);
@@ -5209,7 +5412,10 @@
     const task = currentTask();
     delete task.skipWait;
     freezeTimer();
-    state.waitUntil = anchor;
+    state.waitUntil = session.anchor;
+    state.waitStartedAt = session.startedAt;
+    state.waitAlarmEnabled = session.alarm;
+    waitAlarmEnabled = session.alarm;
     save();
     renderFocus(true);
   }
@@ -5218,13 +5424,25 @@
     else undoTask();
   });
 
+  function lastTimerCompletedIndexBefore(index) {
+    for (let i = Math.min(index, state.tasks.length) - 1; i >= 0; i--) {
+      const task = state.tasks[i];
+      if (task && task.done && typeof task.completedAt === 'number' && Number.isFinite(task.completedAt)) return i;
+    }
+    return -1;
+  }
   function undoTask() {
     clearTimeout(shuffleId);
     shuffleId = 0;
-    lastDoneAt = 0;
     hideSplitFlash();
     hideUndoToast();
-    if (state.index <= 0) return;
+    let undoIndex = -1;
+    if (lastCompletedTaskId) {
+      const byId = state.tasks.findIndex((task) => task && task.id === lastCompletedTaskId && task.done);
+      if (byId >= 0 && byId < state.index) undoIndex = byId;
+    }
+    if (undoIndex < 0) undoIndex = lastTimerCompletedIndexBefore(state.index);
+    if (undoIndex < 0) return;
     const wasFinished = state.index >= state.tasks.length;
     if (wasFinished) {
       removeHistoryRun(state.runId);
@@ -5233,7 +5451,7 @@
     const fromFocus = els.focus.classList.contains('active');
     if (fromFocus && !waiting) leaveTaskGhost('down');
     else clearGhost();
-    state.index--;
+    state.index = undoIndex;
     const task = currentTask();
     if (task.done) {
       delete task.done;
@@ -5244,7 +5462,13 @@
     stopWaiting();
     save();
     renderFocus(true);
-    if (state.index > 0) showUndoToast();
+    const previous = lastTimerCompletedIndexBefore(undoIndex);
+    if (previous >= 0) {
+      lastCompletedTaskId = state.tasks[previous].id;
+      showUndoToast();
+    } else {
+      lastCompletedTaskId = null;
+    }
   }
 
   els.done.addEventListener('click', () => {
@@ -5261,30 +5485,48 @@
       return;
     }
     renderFocus();
-    showSplitFlash(splitDelta);
+    if (!waiting) showSplitFlash(splitDelta);
     pulseTimerDelta();
     clearTimeout(shuffleId);
     shuffleId = setTimeout(() => { shuffleId = 0; }, 260);
   });
   function goEdit() {
     clearGhost();
-    const keepStartedAt = els.focus.classList.contains('active') && startedAt
-      ? state.timerStartedAt
-      : 0;
-    const keepIndex = state.timerIndex;
-    const keepAlarmFired = !!(state.alarmFired || alarmFired);
-    if (els.focus.classList.contains('active')) {
+    const fromFocus = els.focus.classList.contains('active');
+    const keepStartedAt = fromFocus && startedAt ? state.timerStartedAt : 0;
+    const keepTimer = keepStartedAt > 0 ? {
+      startedAt: keepStartedAt,
+      index: state.timerIndex,
+      taskId: state.timerTaskId,
+      alarmFired: !!(state.alarmFired || alarmFired),
+    } : null;
+    const keepWait = fromFocus && waiting ? {
+      anchor: state.waitUntil || waitAnchorMs,
+      startedAt: state.waitStartedAt || waitStartedAt,
+      alarm: waitAlarmEnabled,
+    } : null;
+    if (fromFocus) {
       clearTimeout(shuffleId);
       shuffleId = 0;
-      stopTimer();
+      stopTimer(!!(keepTimer || keepWait));
     }
     renderList();
-    if (keepStartedAt) {
-      state.timerStartedAt = keepStartedAt;
-      state.timerIndex = keepIndex;
-      if (keepAlarmFired) state.alarmFired = true;
+    if (keepTimer) {
+      state.timerStartedAt = keepTimer.startedAt;
+      state.timerIndex = keepTimer.index;
+      if (keepTimer.taskId) state.timerTaskId = keepTimer.taskId;
+      if (keepTimer.alarmFired) state.alarmFired = true;
       updateCount();
       updateShadows();
+      scheduleAlarmTimeout();
+      updateCurrentPush();
+      save();
+    } else if (keepWait) {
+      state.waitUntil = keepWait.anchor;
+      state.waitStartedAt = keepWait.startedAt;
+      state.waitAlarmEnabled = keepWait.alarm;
+      waitAlarmEnabled = keepWait.alarm;
+      updateCurrentPush();
       save();
     }
   }
@@ -5314,6 +5556,7 @@
     if (historyPos > 0) return;
     if (!els.input.value.trim() || !confirm('Clear this list?')) return;
     archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
+    freezeTimer();
     state = { tasks: [], index: 0 };
     save();
     renderList();
@@ -5332,6 +5575,7 @@
       delete copy.skipWait;
       return copy;
     });
+    lastCompletedTaskId = null;
     state = { tasks, index: 0, draft: state.draft };
     renderFocus();
     save();
@@ -5342,6 +5586,7 @@
   let pendingSwipeSettle = null;
 
   function scheduleSwipeSettle(run, delay) {
+    if (pendingSwipeSettle) flushSwipeSettle();
     const entry = { timer: 0, run };
     entry.timer = setTimeout(() => {
       if (pendingSwipeSettle !== entry) return;
@@ -5514,9 +5759,14 @@
   }
   function animateLabelSwap() {
     const label = els.listLabel;
+    clearTimeout(labelSwapTimeout);
     label.classList.remove('text-swap');
     void label.offsetWidth;
     label.classList.add('text-swap');
+    labelSwapTimeout = setTimeout(() => {
+      labelSwapTimeout = 0;
+      label.classList.remove('text-swap');
+    }, 180);
   }
   function snapshotMeta() {
     return {
@@ -5535,7 +5785,7 @@
     els.historyDelete.hidden = meta.deleteHidden;
   }
   function startSwipeCandidate(e) {
-    if (swipeState || swipeCandidate || scrubState || scrubCandidate || deletingPage) return;
+    if (swipeState || swipeCandidate || scrubState || deletingPage) return;
     if (e.pointerType === 'mouse' || !e.isPrimary) return;
     if (!els.list.classList.contains('active')) return;
     if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
@@ -5557,15 +5807,13 @@
     const candidate = swipeCandidate;
     swipeCandidate = null;
     flushSwipeSettle();
-    clearTimeout(scrubSettleTimer);
-    scrubSettleTimer = 0;
     const dx = e.clientX - candidate.startX;
     const dir = dx > 0 ? 1 : -1;
     const runs = loadHistoryStore().runs;
     const sourcePos = historyPos;
     const targetPos = sourcePos + dir;
     const wantsNewList = sourcePos === 0 && dir < 0;
-    if (wantsNewList && !state.tasks.length && !els.input.value.trim()) return;
+    if (wantsNewList && !state.tasks.length) return;
     clearScrubAnimation();
     const body = els.listBody;
     const rect = body.getBoundingClientRect();
@@ -5667,7 +5915,7 @@
       }
     }
     const labelClone = document.createElement('span');
-    labelClone.className = `${els.listLabel.className} swipe-label-clone`;
+    labelClone.className = `${els.listLabel.className.replace(/\btext-swap\b/g, '').trim()} swipe-label-clone`;
     labelClone.textContent = targetHeader.label;
     labelClone.setAttribute('aria-hidden', 'true');
     labelClone.style.left = `${sourceLabelRect.left - headRect.left}px`;
@@ -5775,7 +6023,7 @@
       cancelAnimationFrame(s.raf);
       s.raf = 0;
     }
-    applySwipeAt(s, e.clientX);
+    if (!cancelled) applySwipeAt(s, e.clientX);
     if (s.mode === 'pull') {
       finishPullSwipe(s, cancelled);
       return;
@@ -5790,6 +6038,7 @@
         body.style.opacity = '';
         body.classList.remove('swiping');
         els.list.style.removeProperty('--swipe-duration');
+        els.historyDots.classList.remove('animating');
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       }, 260);
       return;
@@ -5921,7 +6170,8 @@
     clone.style.transform = `translate3d(${-offset}px, 0, 0)`;
     clone.style.opacity = '1';
     clone.style.transition = 'none';
-    archiveCurrentRun(false, true);
+    archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((task) => task.done), true);
+    freezeTimer();
     state = { tasks: [], index: 0 };
     save();
     renderList();
@@ -5986,8 +6236,17 @@
     scrubAnimTimer = 0;
     clearTimeout(undoAnimTimer);
     undoAnimTimer = 0;
+    clearTimeout(scrubSettleTimer);
+    scrubSettleTimer = 0;
     for (const ghost of els.list.querySelectorAll('.scrub-ghost')) ghost.remove();
+    clearMetaGhosts();
+    clearMetaPartStyles();
     els.listBody.classList.remove('scrub-forward', 'scrub-backward', 'undo-in-left', 'undo-in-right');
+    els.historyDots.classList.remove('animating');
+    els.list.style.removeProperty('--swipe-duration');
+    els.listLabel.classList.remove('text-swap');
+    clearTimeout(labelSwapTimeout);
+    labelSwapTimeout = 0;
   }
   function scrubRenderPage(s, page) {
     const previous = s.renderedPage;
@@ -6032,6 +6291,7 @@
       scrubAnimTimer = 0;
       clone.remove();
       body.classList.remove('scrub-forward', 'scrub-backward');
+      clearMetaPartStyles();
     }, 180);
   }
   function applyScrubAt(s, clientX) {
@@ -6163,13 +6423,7 @@
     if (e.cancelable) e.preventDefault();
     startScrub(e);
   });
-  els.list.addEventListener('pointerdown', (e) => {
-    if (swipeCandidate) {
-      startSwipeCandidate(e);
-      return;
-    }
-    startSwipeCandidate(e);
-  });
+  els.list.addEventListener('pointerdown', startSwipeCandidate);
   window.addEventListener('pointermove', (e) => {
     if (scrubState && e.pointerId === scrubState.id) {
       scrubState.pointerX = e.clientX;
@@ -6226,13 +6480,25 @@
       finishSwipe(e, e.type === 'pointercancel');
     }
   }
+  function cancelActivePointerGestures() {
+    swipeCandidate = null;
+    if (scrubState) finishScrub({ pointerId: scrubState.id, clientX: scrubState.pointerX, type: 'pointercancel' }, true);
+    if (swipeState) finishSwipe({ pointerId: swipeState.id, clientX: swipeState.lastX, type: 'pointercancel' }, true);
+  }
   window.addEventListener('pointerup', endSwipePointer);
   window.addEventListener('pointercancel', endSwipePointer);
+  window.addEventListener('blur', cancelActivePointerGestures);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelActivePointerGestures();
+  });
 
   els.clearHistory.addEventListener('click', () => {
     if (!confirm('Clear all history?')) return;
+    flushSwipeSettle();
+    cancelDeleteAnimation(false);
     hideHistoryUndo();
     try { localStorage.removeItem(HISTORY_KEY); } catch {}
+    clearScrubAnimation();
     if (historyPos > 0) {
       renderList();
       return;
@@ -6240,19 +6506,22 @@
     updateHistoryDots();
   });
   els.historyReuse.addEventListener('click', () => {
+    flushSwipeSettle();
     if (deletingPage || historyPos <= 0) return;
     const runs = loadHistoryStore().runs;
     const run = runs[runs.length - historyPos];
     if (run) reuseHistoryRun(run);
   });
   els.historyDelete.addEventListener('click', () => {
+    flushSwipeSettle();
     if (deletingPage || historyPos <= 0) return;
     const runs = loadHistoryStore().runs;
     const run = runs[runs.length - historyPos];
     if (run) deleteHistoryRun(run, historyPos);
   });
   els.historyUndo.addEventListener('click', () => {
-    if (!historyUndoState) return;
+    if (!historyUndoState || deletingPage) return;
+    flushSwipeSettle();
     cancelDeleteAnimation();
     const { run, index, pos } = historyUndoState;
     hideHistoryUndo();
@@ -6268,10 +6537,10 @@
       updateHistoryDots();
       return;
     }
-    const targetPos = Math.min(pos, runs.length);
     const restoredIndex = runs.findIndex((r) => r.id === run.id);
+    const targetPos = restoredIndex >= 0 ? runs.length - restoredIndex : Math.min(pos, runs.length);
     const currentPageIndex = currentRunId == null ? runs.length : runs.findIndex((r) => r.id === currentRunId);
-    const targetDot = runs.length - targetPos;
+    const targetDot = restoredIndex >= 0 ? restoredIndex : runs.length - targetPos;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches ||
         restoredIndex < 0 || currentPageIndex < 0 || restoredIndex === currentPageIndex) {
       setHistoryPos(targetPos);
@@ -6296,12 +6565,15 @@
   });
   window.addEventListener('storage', (e) => {
     if (e.key !== HISTORY_KEY && e.key !== null) return;
+    flushSwipeSettle();
+    if (deletingPage) cancelDeleteAnimation(false);
+    hideHistoryUndo();
     if (historyPos > 0 && els.list.classList.contains('active')) {
       const runs = loadHistoryStore().runs;
       const nextPos = Math.min(historyPos, runs.length);
       historyPos = nextPos;
       if (historyPos === 0) renderList();
-      else renderHistoryRun(runs[runs.length - historyPos]);
+      else renderHistoryRun(runs[runs.length - nextPos]);
     }
     updateHistoryDots();
   });
@@ -6471,34 +6743,46 @@
   }
 
   load();
+  updateAlarmButton();
+  function showBootScreen() {
+    if (!state.tasks.length) renderList();
+    else if (state.index >= state.tasks.length) show('finished');
+    else renderFocus();
+    updateHistoryDots();
+  }
   const shared = location.hash.match(/^#l=([A-Za-z0-9_-]+)$/);
   if (shared) {
     decodeTasks(shared[1]).then((tasks) => {
       if (!tasks.length) {
-        renderList();
-        els.count.textContent = 'could not open that shared list';
+        history.replaceState(null, '', location.pathname);
+        showBootScreen();
+        if (els.list.classList.contains('active')) els.count.textContent = 'could not open that shared list';
+        booting = false;
         return;
       }
       if (!state.tasks.length || confirmImport(tasks)) {
         history.replaceState(null, '', location.pathname);
         archiveCurrentRun(state.tasks.length > 0 && state.tasks.every((t) => t.done));
+        freezeTimer();
         const next = tasks.findIndex((t) => !t.done);
         state = { tasks, index: next === -1 ? tasks.length : next };
         if (state.index >= state.tasks.length) { save(); show('finished'); }
         else { renderFocus(); save(); }
       } else {
         history.replaceState(null, '', location.pathname);
-        renderList();
+        showBootScreen();
       }
+      booting = false;
     }).catch(() => {
-      renderList();
-      els.count.textContent = 'could not open that shared list';
+      history.replaceState(null, '', location.pathname);
+      showBootScreen();
+      if (els.list.classList.contains('active')) els.count.textContent = 'could not open that shared list';
+      booting = false;
     });
-  } else if (!state.tasks.length) renderList();
-  else if (state.index >= state.tasks.length) show('finished');
-  else renderFocus();
-  updateHistoryDots();
-  booting = false;
+  } else {
+    showBootScreen();
+    booting = false;
+  }
 
   for (const eventName of ['gesturestart', 'gesturechange', 'gestureend']) {
     document.addEventListener(eventName, (e) => e.preventDefault(), { passive: false });

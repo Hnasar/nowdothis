@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { inflateRawSync } from 'node:zlib';
 
 async function openTray(page) {
   const corner = page.locator('#corner');
@@ -461,6 +462,165 @@ test('rapid committed swipes flush the prior settle before starting the next swi
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#count')).toHaveText(/planned 10m\s+actual 20m/);
   expect(await dotsState(page)).toMatchObject({ count: 4, active: 1, label: 'Past list, 2 of 4' });
+});
+
+test('browsing history preserves a running task timer', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = [{
+      id: 'past-for-timer', startedAt: now - 10000, endedAt: now - 5000, completed: true,
+      draft: 'old task', totalTasks: 1, completedTasks: 1, expectedMinutes: 1, actualSeconds: 60,
+      tasks: [{ text: 'old task', minutes: 1, done: true, actualSeconds: 60, completedAt: now - 5000 }],
+    }];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('live task - 2m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(60000);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await swipe(page, 1);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await swipe(page, -1);
+  await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('live task');
+  const remaining = (await page.locator('#timer-label').textContent()).trim();
+  const [mins, secs] = remaining.split(':').map(Number);
+  expect(mins).toBe(0);
+  expect(secs).toBeGreaterThan(0);
+});
+
+test('starting during a swipe settle cannot start from the history target', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = [{
+      id: 'settle-ready', startedAt: now - 10000, endedAt: now - 5000, completed: true,
+      draft: 'old A', totalTasks: 1, completedTasks: 1, expectedMinutes: 5, actualSeconds: 300,
+      tasks: [{ text: 'old A', minutes: 5, done: true, actualSeconds: 300, completedAt: now - 5000 }],
+    }];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('live draft - 5');
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x, pointerId) => page.evaluate(({ type, x, y, pointerId }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y, pointerId });
+  await fire('pointerdown', startX, 71);
+  await fire('pointermove', startX + dx, 71);
+  await page.waitForTimeout(40);
+  await fire('pointerup', startX + dx, 71);
+  await page.waitForTimeout(30);
+  await page.evaluate(() => document.getElementById('ready').click());
+  await page.waitForTimeout(650);
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await expect(page.locator('#input')).toHaveAttribute('readonly', '');
+  await expect(page.locator('#input')).toHaveValue('old A');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1') || 'null'));
+  expect(saved).not.toBeNull();
+  await swipe(page, -1);
+  await expect(page.locator('#input')).toHaveValue('live draft - 5');
+});
+
+test('undo restores the correct run when history changed while the undo toast was visible', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = [{
+      id: 'only-b', startedAt: now - 10000, endedAt: now - 5000, completed: true,
+      draft: 'only B', totalTasks: 1, completedTasks: 1, expectedMinutes: 5, actualSeconds: 300,
+      tasks: [{ text: 'only B', minutes: 5, done: true, actualSeconds: 300, completedAt: now - 5000 }],
+    }];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await swipe(page, 1);
+  await page.locator('#history-delete').click();
+  await expect(page.locator('#history-undo')).toBeVisible();
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs;
+    runs.push({
+      id: 'new-c', startedAt: now - 4000, endedAt: now - 2000, completed: true,
+      draft: 'new C - 7', totalTasks: 1, completedTasks: 1, expectedMinutes: 7, actualSeconds: 420,
+      tasks: [{ text: 'new C', minutes: 7, done: true, actualSeconds: 420, completedAt: now - 2000 }],
+    });
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+  });
+  await page.locator('#history-undo').click();
+  await page.waitForTimeout(400);
+  await expect(page.locator('#input')).toHaveValue(/only B/);
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  const runs = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1')).runs.map((r) => r.draft));
+  expect(runs).toEqual(['only B', 'new C - 7']);
+});
+
+test('sharing from a past view only includes the live draft', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = [{
+      id: 'past-private', startedAt: now - 10000, endedAt: now - 5000, completed: true,
+      draft: 'secret past task', totalTasks: 1, completedTasks: 1, expectedMinutes: 5, actualSeconds: 300,
+      tasks: [{ text: 'secret past task', minutes: 5, done: true, actualSeconds: 300, completedAt: now - 5000 }],
+    }];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('live share task - 5');
+  await swipe(page, 1);
+  await expect(page.locator('#input')).toHaveValue('secret past task');
+  await openTray(page);
+  await page.locator('#share').click();
+  await expect(page.locator('#share-url')).toHaveValue(/^https:\/\/hnasar\.github\.io\/nowdothis\/#l=/);
+  const url = await page.locator('#share-url').inputValue();
+  const payload = url.split('#l=')[1];
+  let json;
+  if (payload.startsWith('r')) {
+    json = JSON.parse(Buffer.from(payload.slice(1), 'base64url').toString('utf8'));
+  } else {
+    json = JSON.parse(inflateRawSync(Buffer.from(payload.slice(1), 'base64url')).toString('utf8'));
+  }
+  const texts = json.map((entry) => entry[0]);
+  expect(texts).toEqual(['live share task']);
+  expect(texts).not.toContain('secret past task');
+});
+
+test('pulling a header-only draft does not clear it or archive an empty run', async ({ page }) => {
+  await page.locator('#input').fill('2pm');
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const fire = async (type, x) => page.evaluate(({ type, x, y }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 81, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y });
+  await fire('pointerdown', startX);
+  await fire('pointermove', startX - Math.round(box.width * 0.55));
+  await fire('pointerup', startX - Math.round(box.width * 0.55));
+  await page.waitForTimeout(350);
+  await expect(page.locator('#input')).toHaveValue('2pm');
+  expect(await page.evaluate(() => localStorage.getItem('nowdothis.history.v1'))).toBeNull();
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
 });
 
 test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {

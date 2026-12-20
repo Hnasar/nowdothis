@@ -225,3 +225,69 @@ test('reload restores remaining task time and recomputes active bank', async ({ 
   await expect(page.locator('#timer-delta')).toHaveText(bankBefore);
   await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
 });
+
+test('alarm preference survives reload with no active timer', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('nowdothis.alarm', '1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('alarm task - 1m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-alarm')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('nowdothis.alarm'))).toBe('1');
+});
+
+test('default duration change does not rewrite persisted running or finished timing', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('untimed task');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(5 * 60 * 1000);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await openTray(page);
+  await page.locator('#settings-btn').click();
+  await page.locator('#default-min').fill('50');
+  await page.keyboard.press('Escape');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.reload();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-goal')).toHaveText('25:00');
+  await expect(page.locator('#timer-label')).toHaveText('20:00');
+  await page.clock.fastForward(20 * 60 * 1000);
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await expect(page.locator('#finished-stats')).toHaveText('expected 25m / actual 25m');
+  await page.reload();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await expect(page.locator('#finished-stats')).toHaveText('expected 25m / actual 25m');
+  const delta = (await page.locator('#finished-delta').textContent()).trim();
+  const [body] = delta.split(/\s+/);
+  const [dm, ds] = body.replace(/^[+-]|^±/, '').split(':').map(Number);
+  expect(dm * 60 + ds).toBeLessThanOrEqual(2);
+});
+
+test('invalid share hash preserves a restored running timer', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('running - 2m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(30000);
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')).timerStartedAt);
+  expect(before).toBeGreaterThan(0);
+  await page.goto('/?share=1#l=not-valid-payload');
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('running');
+  await expect(page.locator('#list')).not.toHaveClass(/active/);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')).timerStartedAt);
+  expect(after).toBe(before);
+  expect(await page.evaluate(() => location.hash)).toBe('');
+});

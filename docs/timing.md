@@ -22,10 +22,10 @@ This document defines the timing model for the focus timer, schedule projection,
 
 ## Invariants
 
-1. **Stored data is minimal.** Tasks persist planned duration, optional anchor, done state, and completion results (`actualSeconds`, `completedAt`). Remaining, overtime, splits, bank, projected intervals, and conflicts are derived.
+1. **Stored data is minimal.** Tasks persist planned duration, optional anchor, done state, and completion results (`actualSeconds`, `completedAt`). Remaining, overtime, splits, bank, projected intervals, and conflicts are derived. Completion timestamps survive editing/re-parsing; the run snapshots the default task duration so changing settings mid-run cannot rewrite active, finished, or archived timing.
 2. **No timer reset.** There is no reset button, reset count, or pre-reset accumulated time.
-3. **Active clock = wall time.** Once a task starts, active time advances through edits and backgrounding.
-4. **Pre-start wait is free.** Wait-screen time before a timed task starts does not count as active time.
+3. **Active clock = wall time.** Once a task starts, active time advances through edits and backgrounding. The timer is attached to task identity (not its line index): editing preserves the timer while the task remains, and replacing/deleting it or clearing the list starts fresh.
+4. **Pre-start wait is free.** Wait-screen time before a timed task starts does not count as active time. When a wait expires, the active clock starts at the planned anchor, even if the callback was delayed. Editing during a wait preserves the anchor, wait progress, and wait-alarm choice.
 5. **Timer identities.**
    ```text
    remaining = max(0, planned − active)
@@ -39,7 +39,7 @@ This document defines the timing model for the focus timer, schedule projection,
    - The current running task occupies `now-cursor → now-cursor + max(0, planned − active)`.
    - A pending task starts at `max(now-cursor, anchor)` when anchored, otherwise at `now-cursor`.
    - `now-cursor` advances to that task's end.
-9. **Anchors and drafts are immutable.** Entering or using edit never inserts, updates, or accumulates current-time lines in the textarea value/draft. User-written inline anchors and bare time lines are preserved exactly; an inline anchor takes precedence over an earlier bare time line.
+9. **Anchors and drafts are immutable.** Entering or using edit never inserts, updates, or accumulates current-time lines in the textarea value/draft. User-written inline anchors and bare time lines are preserved exactly; an inline anchor takes precedence over an earlier bare time line, and a bare time line applies only to the next task (even when that task is already done).
 10. **Visual now marker is chrome.** When completed tasks precede a pending task, the "now" separator sits at the boundary before the first pending task as non-editable overlay UI, without consuming textarea layout height or affecting caret alignment/selection. It is hidden when there is no such boundary.
 11. **Bank recovery rule.**
     - While running: `bank = max(now, startedAt + planned) − plannedFinish(current)` (positive late, negative ahead).
@@ -57,7 +57,8 @@ This document defines the timing model for the focus timer, schedule projection,
     - As overtime ticks up, the bank moves toward positive (behind/red): pace gets worse while the sign convention stays fixed.
 15. **Finished result.** Finished screen shows final checkpoint bank with ahead/behind/on-pace wording and matching color.
 16. **Schedule conflicts are red.** A timed task whose resolved start is at least one minute later than its anchor (overdue or pushed by an earlier task) shows its right-side interval label in red. Starts within the anchor's minute do not conflict.
-17. **Persistence & undo.** Reload recomputes bank/remaining from stored plan and completion data. Undo removes a task's done/actual/completion data; bank recomputes. Restart clears done data and hides bank.
+17. **Persistence & undo.** Reload recomputes bank/remaining from stored plan and completion data. Alarm preferences round-trip reload. Undo targets the task just completed in the current run, never a pre-checked task; bank recomputes. Restart clears done data and hides bank.
+18. **Readonly history isolation.** Past lists render with their archived default duration and without live active-task projection or a live now separator. Completing a task into a wait screen does not leak its split flash into the next task.
 
 ## Key acceptance criteria
 
