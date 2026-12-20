@@ -1016,7 +1016,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await page.locator('#history-delete').click();
   await expect(page.locator('#list-body')).toHaveClass(/delete-drop/);
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-drop, page-delete-fade');
-  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.36s, 0.36s');
+  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.26s, 0.26s');
   const fadeKeyframes = await page.evaluate(() => {
     for (const sheet of document.styleSheets) {
       for (const rule of sheet.cssRules) {
@@ -1027,7 +1027,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
     }
     return [];
   });
-  expect(fadeKeyframes).toContainEqual({ key: '25%', opacity: '0.45' });
+  expect(fadeKeyframes).toContainEqual({ key: '20%', opacity: '0.2' });
   await expect(page.locator('#history-undo')).toBeHidden();
   await expect(page.locator('#input')).toHaveValue('old task 3');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);

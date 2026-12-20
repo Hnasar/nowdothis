@@ -462,8 +462,8 @@
     to { transform: translate3d(calc(100% + 1.25rem), 0, 0); }
   }
   .list-body.delete-drop {
-    animation: page-delete-drop 360ms cubic-bezier(.4, 0, .75, .35) forwards,
-               page-delete-fade 360ms linear forwards;
+    animation: page-delete-drop 260ms cubic-bezier(.4, 0, .75, .35) forwards,
+               page-delete-fade 260ms linear forwards;
   }
   @keyframes page-delete-drop {
     from { transform: translate3d(0, 0, 0); }
@@ -471,7 +471,7 @@
   }
   @keyframes page-delete-fade {
     0% { opacity: 1; }
-    25% { opacity: 0.45; }
+    20% { opacity: 0.2; }
     100% { opacity: 0; }
   }
   .list-body.delete-in-right { animation: page-delete-in-right 280ms cubic-bezier(.22, .8, .28, 1); }
@@ -4374,7 +4374,7 @@
         body.classList.remove('delete-in-right', 'delete-in-left');
         if (!swipeState && !scrubState) els.list.classList.remove('gesture-active');
       }, reduced ? 0 : 300);
-    }, reduced ? 0 : 360);
+    }, reduced ? 0 : 260);
   }
 
   function historySummaryText(run) {
