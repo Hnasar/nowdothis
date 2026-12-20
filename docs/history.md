@@ -44,7 +44,7 @@ Now do this
 - Swipe left/right on the edit screen to move through history like a native carousel:
   - Swipe right → previous/older run; swipe left → newer/next run/live.
   - Neighbor view follows the finger, snaps to the next view past ~25% width or on a fling, and otherwise springs back; edge swipes rubber-band and snap back.
-  - At the live list, swiping left pulls against increasing friction to reveal a new-list button; crossing the threshold primes it, backing off unprimes it, and holding it primed for 250ms arms it, starting the ripple animation when it is armed. Quick flicks snap back; releasing after the hold animates to a fresh empty list while archiving the previous list (empty live list is a no-op).
+  - At the live list, swiping left pulls against increasing friction to reveal a new-list button; crossing the threshold primes it, backing off unprimes it, and holding it primed until the button white fill completes (160ms) arms it, starting the ripple animation at that same moment. Quick flicks snap back; releasing after the hold animates to a fresh empty list while archiving the previous list (empty live list is a no-op).
   - Vertical scrolling/text editing gestures are not hijacked (horizontal intent only, interactive controls excluded; the dot scrub handle uses its own `touch-action: none` hit area).
 - Optional keyboard shortcut on the list screen: `Alt+←` / `Alt+→` when not typing in a text field.
 - Remove the tray **history** action and the standalone history modal from the earlier draft. History lives in the editor itself.
