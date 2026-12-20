@@ -72,7 +72,7 @@ Now do this
 - Bottom row:
   - Summary line shows that run's stats instead of live totals, in compact planned/actual form without task counts or seconds:
     - Two lines: `planned 1h20m` then `actual 1h12m`
-  - `start` is replaced by two circular icon buttons: **reuse** (loads the past run's tasks as a fresh pending live list) and **delete** (removes the run; shows a temporary **undo** button for ~4s). Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
+  - `start` is replaced by controls in order **delete**, **reuse**, **help**. Delete removes the run and shows a temporary **undo** button next to it for ~4s; reuse uses a copy icon (two overlapping squares) to load the past run's tasks as a fresh pending live list. Deleting drops the current page down with CSS, then slides the replacement page in from the appropriate side while the fixed meta row crossfades.
   - `clear` hidden; `?` help button remains. Back to live is via swiping left (forward) or `Esc`.
   - The status bar / timer stays hidden as it is on the list screen.
 - `Esc` in past-run view:

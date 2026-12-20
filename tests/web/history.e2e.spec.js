@@ -197,6 +197,9 @@ test('past view reuse resets tasks and delete has temporary undo', async ({ page
   await expect(page.locator('#list-label')).toContainText('Past list');
   await expect(page.locator('#history-reuse')).toBeVisible();
   await expect(page.locator('#history-delete')).toBeVisible();
+  const pastOrder = await page.evaluate(() => [...document.querySelectorAll('#editor-meta .meta-right > *')].filter((el) => !el.hidden).map((el) => el.id || el.dataset.meta || el.className));
+  expect(pastOrder).toEqual(['history-delete', 'history-reuse', 'tools']);
+  expect(await page.locator('#history-reuse svg rect').count()).toBe(2);
   await page.locator('#history-reuse').click();
   await expect(page.locator('#list-label')).toHaveText('Now do this');
   await expect(page.locator('#input')).toHaveValue('old task - 5');
@@ -1034,8 +1037,8 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect(page.locator('#list-body')).toHaveClass(/delete-in-left/, { timeout: 1500 });
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-in-left');
   await expect(page.locator('#history-undo')).toBeVisible();
-  await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-up');
-  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.36s');
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-name', 'history-undo-in');
+  await expect(page.locator('#history-undo')).toHaveCSS('animation-duration', '0.18s');
   await expect(page.locator('#input')).toHaveValue('old task 2');
   await expect(page.locator('#editor-meta [data-meta="tools"]')).toHaveCSS('opacity', '1');
   await expect.poll(async () => (await dotsState(page)).count).toBe(4);
@@ -1044,16 +1047,18 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await expect.poll(() => page.locator('#list-body').evaluate((el) => el.classList.contains('delete-in-left')), { timeout: 1000 }).toBe(false);
   await expect(page.locator('#list-body')).not.toHaveClass(/delete-drop|delete-in-left/);
   await page.waitForTimeout(400);
+  const undoOrder = await page.evaluate(() => [...document.querySelectorAll('#editor-meta .meta-right > *')].filter((el) => !el.hidden).map((el) => el.id || el.dataset.meta || el.className));
+  expect(undoOrder).toEqual(['history-delete', 'history-undo', 'history-reuse', 'tools']);
   const undoBox = await page.locator('#history-undo').boundingBox();
-  const toggleBox = await page.locator('#corner-toggle').boundingBox();
-  const viewport = page.viewportSize();
+  const deleteBox = await page.locator('#history-delete').boundingBox();
+  const reuseBox = await page.locator('#history-reuse').boundingBox();
   expect(undoBox).not.toBeNull();
-  expect(toggleBox).not.toBeNull();
-  expect(Math.abs((undoBox.x + undoBox.width / 2) - viewport.width / 2)).toBeLessThan(1);
-  const undoCenterY = undoBox.y + undoBox.height / 2;
-  const toggleCenterY = toggleBox.y + toggleBox.height / 2;
-  expect(Math.abs(undoCenterY - toggleCenterY)).toBeLessThan(1);
-  await expect(page.locator('#history-undo')).toHaveCSS('position', 'fixed');
+  expect(deleteBox).not.toBeNull();
+  expect(reuseBox).not.toBeNull();
+  expect(undoBox.x).toBeGreaterThanOrEqual(deleteBox.x + deleteBox.width);
+  expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(reuseBox.x + 0.5);
+  expect(Math.abs((undoBox.y + undoBox.height / 2) - (deleteBox.y + deleteBox.height / 2))).toBeLessThan(1);
+  expect(Math.abs((undoBox.y + undoBox.height / 2) - (reuseBox.y + reuseBox.height / 2))).toBeLessThan(1);
 
   await page.locator('#history-undo').click();
   await expect(page.locator('#history-undo')).toBeHidden();

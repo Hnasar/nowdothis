@@ -227,20 +227,12 @@
     border-color: var(--border-strong);
     color: var(--fg);
   }
-  #history-undo {
-    position: fixed;
-    left: 50%;
-    bottom: calc(max(0.85rem, env(safe-area-inset-bottom)) + (var(--corner-button-size) - var(--action-side-height)) * 0.5);
-    z-index: 19;
-    background: var(--bg);
-    transform: translateX(-50%);
-  }
   #history-undo:not([hidden]) {
-    animation: history-undo-up 360ms cubic-bezier(.2, .85, .3, 1.08) both;
+    animation: history-undo-in 180ms ease both;
   }
-  @keyframes history-undo-up {
-    0% { opacity: 0; transform: translate3d(-50%, calc(100% + 4.5rem), 0) scale(0.92); }
-    100% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  @keyframes history-undo-in {
+    0% { opacity: 0; transform: translateY(0.2rem) scale(0.94); }
+    100% { opacity: 1; transform: none; }
   }
   .editor-indicator {
     --dot-step: 0.75rem;
@@ -1792,8 +1784,9 @@
       <p class="summary eyebrow" id="count"></p>
       <div class="meta-right">
         <button id="clear" class="action-side" type="button" data-meta="clear" hidden>clear</button>
-        <button id="history-reuse" class="history-action" type="button" data-meta="reuse" aria-label="Reuse list" title="Reuse list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
         <button id="history-delete" class="history-action" type="button" data-meta="delete" aria-label="Delete list" title="Delete list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button>
+        <button id="history-undo" class="action-side" type="button" data-meta="undo" hidden>undo</button>
+        <button id="history-reuse" class="history-action" type="button" data-meta="reuse" aria-label="Reuse list" title="Reuse list" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><rect x="4" y="4" width="11" height="11" rx="2"/></svg></button>
         <button id="ready" class="primary action-main" type="button" data-meta="ready">start</button>
         <div class="tools" data-meta="tools">
           <details class="tool">
@@ -1858,8 +1851,6 @@
 <div class="meta" id="meta" hidden>
   <span id="progress"></span>
 </div>
-
-<button id="history-undo" class="action-side" type="button" hidden>undo</button>
 
 <div class="corner" id="corner">
   <div class="popover" id="share-pop" role="dialog" aria-label="Share this list" hidden>
@@ -5629,6 +5620,7 @@
       clear: root.querySelector('[data-meta="clear"]'),
       reuse: root.querySelector('[data-meta="reuse"]'),
       delete: root.querySelector('[data-meta="delete"]'),
+      undo: root.querySelector('[data-meta="undo"]'),
       tools: root.querySelector('[data-meta="tools"]'),
     };
   }
@@ -5676,7 +5668,7 @@
         hideClone(target.summary);
       }
     }
-    for (const key of ['ready', 'clear', 'reuse', 'delete']) {
+    for (const key of ['ready', 'clear', 'reuse', 'delete', 'undo']) {
       const r = real[key];
       const t = target[key];
       if (!r || !t) continue;
@@ -5741,7 +5733,7 @@
       }
     }
     if (old.tools) old.tools.style.opacity = '0';
-    for (const key of ['ready', 'clear', 'reuse', 'delete']) {
+    for (const key of ['ready', 'clear', 'reuse', 'delete', 'undo']) {
       const r = real[key];
       const o = old[key];
       if (!r || !o) continue;
@@ -5781,6 +5773,7 @@
       clearHidden: els.clear.hidden,
       reuseHidden: els.historyReuse.hidden,
       deleteHidden: els.historyDelete.hidden,
+      undoHidden: els.historyUndo.hidden,
     };
   }
   function restoreMeta(meta) {
@@ -5789,6 +5782,7 @@
     els.clear.hidden = meta.clearHidden;
     els.historyReuse.hidden = meta.reuseHidden;
     els.historyDelete.hidden = meta.deleteHidden;
+    els.historyUndo.hidden = meta.undoHidden;
   }
   function startSwipeCandidate(e) {
     if (swipeState || swipeCandidate || scrubState || deletingPage) return;
@@ -6550,7 +6544,7 @@
     if (run) deleteHistoryRun(run, historyPos);
   });
   els.historyUndo.addEventListener('click', () => {
-    if (!historyUndoState || deletingPage) return;
+    if (!historyUndoState) return;
     flushSwipeSettle();
     cancelDeleteAnimation();
     const { run, index, pos } = historyUndoState;
