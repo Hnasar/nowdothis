@@ -798,6 +798,7 @@ test('holding a primed left pull archives and starts a new list', async ({ page 
   await fire('pointerdown', startX);
   await fire('pointermove', startX - 190);
   await expect.poll(async () => (await pullState()).primed).toBe(true);
+  expect(await page.locator('#new-list-pull .new-list-pull-button').evaluate((el) => getComputedStyle(el, '::after').animationDuration)).toBe('0.42s');
   await expect(page.locator('#new-list-pull')).toHaveClass(/held/);
   await fire('pointerup', startX - 190);
   const firing = await page.evaluate(() => ({

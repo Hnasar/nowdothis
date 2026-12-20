@@ -3019,7 +3019,7 @@
   let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, waitStartedAt = 0, alarmFired = false;
   let peekTimeoutId = 0, peekLeaveTimeoutId = 0;
   const PUSH_LEAD_MS = 2000;
-  const PULL_HOLD_MS = 500;
+  const PULL_HOLD_MS = 420; // matches new-list-pulse ripple duration
   function pad(n) { return String(n).padStart(2, '0'); }
   function formatRemainingClock(remainingMs) {
     const total = Math.max(0, Math.ceil(remainingMs / 1000));
