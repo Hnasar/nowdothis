@@ -342,6 +342,127 @@ test('swiping left/right navigates history with finger-following preview', async
   expect(await dotsState(page)).toMatchObject({ active: 1, label: 'Current list, 2 of 2' });
 });
 
+test('rapid consecutive swipes settle cleanly without stale transitions', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = Array.from({ length: 2 }, (_, i) => ({
+      id: `fast-${i}`, startedAt: now - 20000 + i * 1000, endedAt: now - 10000 + i * 5000, completed: true,
+      draft: `old task ${i + 1}`, totalTasks: 1, completedTasks: 1,
+      expectedMinutes: i === 0 ? 1 : 15, actualSeconds: i === 0 ? 60 : 1200,
+      tasks: [{ text: `old task ${i + 1}`, minutes: i === 0 ? 1 : 15, done: true, actualSeconds: i === 0 ? 60 : 1200, completedAt: now - 9000 + i }],
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x, pointerId) => page.evaluate(({ type, x, y, pointerId }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y, pointerId });
+  const fastSwipe = async (dir, pointerId) => {
+    const endX = startX + dx * dir;
+    await fire('pointerdown', startX, pointerId);
+    await fire('pointermove', endX, pointerId);
+    await fire('pointerup', endX, pointerId);
+  };
+
+  // A slow cancelled swipe followed quickly by a committed swipe must not let the
+  // cancelled swipe's settle timer snap the list back to live.
+  const cancelEndX = startX + dx * 0.3;
+  await fire('pointerdown', startX, 51);
+  await fire('pointermove', cancelEndX, 51);
+  await page.waitForTimeout(160);
+  await fire('pointerup', cancelEndX, 51);
+  await page.waitForTimeout(40);
+  await fastSwipe(1, 52);
+  await page.waitForTimeout(650);
+
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
+  await expect(page.locator('.meta-clone, .meta-ghost')).toHaveCount(0);
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+  await expect(page.locator('#list')).not.toHaveClass(/gesture-active/);
+  await expect(page.locator('#input')).toHaveValue('old task 2');
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#count')).toHaveText(/planned 15m\s+actual 20m/);
+  expect(await dotsState(page)).toMatchObject({ count: 3, active: 1, label: 'Past list, 2 of 3' });
+  const clean = await page.evaluate(() => {
+    const body = document.getElementById('list-body');
+    const label = document.getElementById('list-label');
+    const list = document.getElementById('list');
+    return {
+      bodyTransform: body.style.transform,
+      bodyTransition: body.style.transition,
+      bodyOpacity: body.style.opacity,
+      labelOpacity: label.style.opacity,
+      labelTransition: label.style.transition,
+      duration: list.style.getPropertyValue('--swipe-duration'),
+    };
+  });
+  expect(clean).toEqual({ bodyTransform: '', bodyTransition: '', bodyOpacity: '', labelOpacity: '', labelTransition: '', duration: '' });
+});
+
+test('rapid committed swipes flush the prior settle before starting the next swipe', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.now();
+    const runs = Array.from({ length: 3 }, (_, i) => ({
+      id: `rapid-${i}`, startedAt: now - 30000 + i * 1000, endedAt: now - 15000 + i * 3000, completed: true,
+      draft: `old task ${i + 1}`, totalTasks: 1, completedTasks: 1,
+      expectedMinutes: (i + 1) * 5, actualSeconds: (i + 1) * 10 * 60,
+      tasks: [{ text: `old task ${i + 1}`, minutes: (i + 1) * 5, done: true, actualSeconds: (i + 1) * 10 * 60, completedAt: now - 9000 + i }],
+    }));
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const dx = Math.round(box.width * 0.55);
+  const fire = async (type, x, pointerId) => page.evaluate(({ type, x, y, pointerId }) => {
+    const target = type === 'pointerdown' ? document.getElementById('input') : window;
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+    }));
+  }, { type, x, y, pointerId });
+
+  // First commit settles slowly (zero release velocity); second commit finishes faster.
+  const endX = startX + dx;
+  await fire('pointerdown', startX, 61);
+  await fire('pointermove', endX, 61);
+  await page.waitForTimeout(160);
+  await fire('pointerup', endX, 61);
+  await page.waitForTimeout(40);
+  await fire('pointerdown', startX, 62);
+  await fire('pointermove', startX + dx * 0.35, 62);
+  await expect(page.locator('.swipe-clone')).toHaveCount(1);
+  await expect(page.locator('.swipe-label-clone')).toHaveCount(1);
+  await expect(page.locator('.meta-clone')).toHaveCount(1);
+  await page.waitForTimeout(5);
+  await fire('pointermove', endX, 62);
+  await page.waitForTimeout(2);
+  await fire('pointerup', endX, 62);
+  await page.waitForTimeout(650);
+
+  await expect(page.locator('.swipe-clone')).toHaveCount(0);
+  await expect(page.locator('.swipe-label-clone')).toHaveCount(0);
+  await expect(page.locator('.meta-clone, .meta-ghost')).toHaveCount(0);
+  await expect(page.locator('#list-body')).not.toHaveClass(/swiping/);
+  await expect(page.locator('#list')).not.toHaveClass(/gesture-active/);
+  await expect(page.locator('#input')).toHaveValue('old task 2');
+  await expect(page.locator('#list-label')).toContainText('Past list');
+  await expect(page.locator('#count')).toHaveText(/planned 10m\s+actual 20m/);
+  expect(await dotsState(page)).toMatchObject({ count: 4, active: 1, label: 'Past list, 2 of 4' });
+});
+
 test('edge swipes snap back cleanly instead of sticking', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error));

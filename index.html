@@ -5339,6 +5339,27 @@
 
   let swipeCandidate = null;
   let swipeState = null;
+  let pendingSwipeSettle = null;
+
+  function scheduleSwipeSettle(run, delay) {
+    const entry = { timer: 0, run };
+    entry.timer = setTimeout(() => {
+      if (pendingSwipeSettle !== entry) return;
+      pendingSwipeSettle = null;
+      entry.timer = 0;
+      entry.run();
+    }, delay);
+    pendingSwipeSettle = entry;
+  }
+
+  function flushSwipeSettle() {
+    const entry = pendingSwipeSettle;
+    if (!entry) return;
+    pendingSwipeSettle = null;
+    clearTimeout(entry.timer);
+    entry.timer = 0;
+    entry.run();
+  }
 
   function stripCloneIds(clone) {
     clone.removeAttribute('id');
@@ -5535,6 +5556,9 @@
   function beginSwipe(e) {
     const candidate = swipeCandidate;
     swipeCandidate = null;
+    flushSwipeSettle();
+    clearTimeout(scrubSettleTimer);
+    scrubSettleTimer = 0;
     const dx = e.clientX - candidate.startX;
     const dir = dx > 0 ? 1 : -1;
     const runs = loadHistoryStore().runs;
@@ -5760,7 +5784,7 @@
       els.list.style.setProperty('--swipe-duration', '240ms');
       body.style.transition = 'transform var(--swipe-duration) var(--swipe-ease)';
       body.style.transform = 'translate3d(0, 0, 0)';
-      setTimeout(() => {
+      scheduleSwipeSettle(() => {
         body.style.transition = '';
         body.style.transform = '';
         body.style.opacity = '';
@@ -5813,7 +5837,7 @@
       }
       finishMetaParts(s.metaParts, false);
     }
-    setTimeout(() => {
+    scheduleSwipeSettle(() => {
       if (commit) {
         body.style.transition = '';
         body.style.transform = '';
@@ -5860,7 +5884,7 @@
       pull.style.transition = 'opacity 180ms ease';
       pull.style.opacity = '0';
       body.style.transform = 'translate3d(0, 0, 0)';
-      setTimeout(() => {
+      scheduleSwipeSettle(() => {
         body.style.transition = '';
         body.style.transform = '';
         body.style.opacity = '';
@@ -5937,7 +5961,7 @@
     body.style.transform = 'translate3d(0, 0, 0)';
     body.style.opacity = '1';
     finishMetaParts(metaParts, true);
-    setTimeout(() => {
+    scheduleSwipeSettle(() => {
       body.style.transition = '';
       body.style.transform = '';
       body.style.opacity = '';
@@ -6024,6 +6048,7 @@
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.isPrimary === false) return;
     if (!els.feedbackModal.hidden || !els.settingsModal.hidden || !els.lightbox.hidden) return;
+    flushSwipeSettle();
     const runs = loadHistoryStore().runs;
     const currentPage = runs.length - historyPos;
     clearTimeout(scrubSettleTimer);
