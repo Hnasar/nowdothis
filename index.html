@@ -400,16 +400,12 @@
     color: var(--bg);
     transform: scale(1.12);
   }
-  .new-list-pull.primed .new-list-pull-button::after {
-    animation: new-list-pulse 420ms ease-out;
-  }
   .new-list-pull.held .new-list-pull-button {
     transform: scale(1.18);
   }
   .new-list-pull.held .new-list-pull-button::after {
-    opacity: 0.5;
-    animation: none;
-    transform: scale(1);
+    opacity: 0.65;
+    animation: new-list-pulse 420ms ease-out;
   }
   @keyframes new-list-pulse {
     0% { opacity: 0.65; transform: scale(1); }
@@ -1307,7 +1303,7 @@
     #timer-goal.flash, #timer-goal.alarm-flash, .timer-of.flash, .timer-of.alarm-flash,
     .undo-toast:not([hidden]), #timer-alarm.ringing svg,
     .wait-peek, .wait-next, #wait-countdown.flash, #wait-alarm.ringing, #wait-alarm.ringing .switch, #wait-alarm.ringing .bell svg,
-    .new-list-pull.primed .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
+    .new-list-pull.held .new-list-pull-button::after, .new-list-pull.firing .new-list-pull-button,
     .list-body.scrub-forward, .list-body.scrub-backward,
     .list-body.delete-drop, .list-body.delete-in-right, .list-body.delete-in-left,
     .list-body.undo-in-left, .list-body.undo-in-right,
@@ -3019,7 +3015,7 @@
   let waitInterval = 0, waitTimeoutId = 0, waiting = false, waitAnchorMs = 0, waitStartedAt = 0, alarmFired = false;
   let peekTimeoutId = 0, peekLeaveTimeoutId = 0;
   const PUSH_LEAD_MS = 2000;
-  const PULL_HOLD_MS = 420; // matches new-list-pulse ripple duration
+  const PULL_HOLD_MS = 250;
   function pad(n) { return String(n).padStart(2, '0'); }
   function formatRemainingClock(remainingMs) {
     const total = Math.max(0, Math.ceil(remainingMs / 1000));

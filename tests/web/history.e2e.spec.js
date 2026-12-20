@@ -798,8 +798,9 @@ test('holding a primed left pull archives and starts a new list', async ({ page 
   await fire('pointerdown', startX);
   await fire('pointermove', startX - 190);
   await expect.poll(async () => (await pullState()).primed).toBe(true);
-  expect(await page.locator('#new-list-pull .new-list-pull-button').evaluate((el) => getComputedStyle(el, '::after').animationDuration)).toBe('0.42s');
+  expect(await page.locator('#new-list-pull .new-list-pull-button').evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('none');
   await expect(page.locator('#new-list-pull')).toHaveClass(/held/);
+  expect(await page.locator('#new-list-pull .new-list-pull-button').evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('new-list-pulse');
   await fire('pointerup', startX - 190);
   const firing = await page.evaluate(() => ({
     firing: document.getElementById('new-list-pull').classList.contains('firing'),
