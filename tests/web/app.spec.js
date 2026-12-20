@@ -1,5 +1,17 @@
 import { test, expect } from '@playwright/test';
 
+async function expectColorVar(locator, cssVar) {
+  const colors = await locator.evaluate((el, name) => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${name})`;
+    document.body.appendChild(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { actual: getComputedStyle(el).color, expected };
+  }, cssVar);
+  expect(colors.actual).toBe(colors.expected);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     try { localStorage.clear(); } catch {}
@@ -89,76 +101,261 @@ test('edit then start preserves remaining task time', async ({ page }) => {
   expect(toSeconds(before) - toSeconds(after)).toBeLessThanOrEqual(2);
 });
 
-test('speedrun pace tracks cumulative delta, split flashes, and final result', async ({ page }) => {
+test('editing while a task runs counts wall time toward remaining and bank', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('focus task - 2m\nsecond - 1m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(30000);
+  await expect(page.locator('#timer-label')).toHaveText('01:30');
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.clock.fastForward(45000);
+  expect(await page.locator('#input').inputValue()).toBe('focus task - 2m\nsecond - 1m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-label')).toHaveText('00:45');
+  await page.clock.fastForward(5000);
+  await page.locator('#done').click();
+  await expect(page.locator('#split-flash')).toBeVisible();
+  await expect(page.locator('#split-flash')).toHaveClass(/ahead/);
+  const split = (await page.locator('#split-flash').textContent()).trim();
+  const [m, sec] = split.slice(1).split(':').map(Number);
+  const splitSeconds = m * 60 + sec;
+  expect(splitSeconds).toBeGreaterThanOrEqual(35);
+  expect(splitSeconds).toBeLessThanOrEqual(45);
+});
+
+test('bank uses negative-ahead green, positive-behind red, and split flashes at completion', async ({ page }) => {
+  const parsePace = (value) => {
+    const trimmed = value.trim().split(/\s+/)[0];
+    if (trimmed[0] === '±') return 0;
+    const sign = trimmed[0] === '-' ? -1 : 1;
+    const parts = trimmed.slice(1).split(':').map(Number);
+    return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
+  };
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('first - 1m\nsecond - 1m\nthird - 1m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-delta')).toBeHidden();
+  await expect(page.locator('#split-flash')).toBeHidden();
+  await expect(page.locator('#timer-overtime')).toBeHidden();
+
+  await page.clock.fastForward(10000);
+  await page.locator('#done').click();
+  await expect(page.locator('#split-flash')).toBeVisible();
+  await expect(page.locator('#split-flash')).toHaveClass(/ahead/);
+  const split1 = parsePace(await page.locator('#split-flash').textContent());
+  expect(split1).toBeLessThan(0);
+  expect(split1).toBeLessThanOrEqual(-45);
+  await expectColorVar(page.locator('#split-flash'), '--pace-ahead');
+  await expect(page.locator('#timer-delta')).toBeVisible();
+  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
+  await expect(page.locator('#timer-delta')).toHaveClass(/pulse/);
+  await expectColorVar(page.locator('#timer-delta'), '--pace-ahead');
+  const bank1 = parsePace(await page.locator('#timer-delta').textContent());
+  expect(bank1).toBeLessThan(0);
+  expect(Math.abs(bank1 - split1)).toBeLessThanOrEqual(1);
+
+  await page.clock.fastForward(70000);
+  await expect(page.locator('#split-flash')).toBeHidden();
+  await expect(page.locator('#timer-label')).toHaveText('00:00');
+  await expect(page.locator('#timer-overtime')).toBeVisible();
+  await expectColorVar(page.locator('#timer-overtime'), '--pace-behind');
+  const overtimeText1 = (await page.locator('#timer-overtime').textContent()).trim();
+  expect(overtimeText1).toBe('+00:10');
+  // Still ahead overall, so bank stays negative/green while overtime is red.
+  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
+  const bankOvertime = parsePace(await page.locator('#timer-delta').textContent());
+  expect(bankOvertime).toBeLessThan(0);
+  expect(bankOvertime).toBeGreaterThanOrEqual(-42);
+
+  await page.clock.fastForward(60000);
+  const overtimeText2 = (await page.locator('#timer-overtime').textContent()).trim();
+  expect(overtimeText2).toBe('+01:10');
+  const bankOvertime2 = parsePace(await page.locator('#timer-delta').textContent());
+  expect(bankOvertime2).toBeGreaterThan(0);
+  expect(bankOvertime2 - bankOvertime).toBeGreaterThanOrEqual(59);
+  await expect(page.locator('#timer-delta')).toHaveClass(/behind/);
+  await expectColorVar(page.locator('#timer-delta'), '--pace-behind');
+  await expect(page.locator('#split-flash')).toBeHidden();
+
+  await page.locator('#done').click();
+  await expect(page.locator('#split-flash')).toHaveClass(/behind/);
+  await expectColorVar(page.locator('#split-flash'), '--pace-behind');
+  const split2 = parsePace(await page.locator('#split-flash').textContent());
+  expect(split2).toBeGreaterThan(0);
+  const bank2 = parsePace(await page.locator('#timer-delta').textContent());
+  expect(bank2).toBeGreaterThan(0);
+  expect(Math.abs(bank2 - split2)).toBeLessThanOrEqual(1);
+
+  await expect(page.locator('#task-text')).toHaveText('third');
+  await page.clock.fastForward(300);
+  await page.locator('#done').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await expect(page.locator('#finished-delta')).toBeVisible();
+  const finalBank = parsePace(await page.locator('#finished-delta').textContent());
+  expect(finalBank).toBeLessThan(0);
+  await expect(page.locator('#finished-delta')).toContainText('ahead');
+  await expect(page.locator('#finished-delta')).toHaveClass(/ahead/);
+  await expectColorVar(page.locator('#finished-delta'), '--pace-ahead');
+});
+
+test('bank carries across back-to-back tasks and recovers only when starting after a planned gap', async ({ page }) => {
   const parsePace = (value) => {
     const trimmed = value.trim();
     if (trimmed[0] === '±') return 0;
     const sign = trimmed[0] === '-' ? -1 : 1;
     const parts = trimmed.slice(1).split(':').map(Number);
-    const seconds = parts.reduce((acc, part) => acc * 60 + part, 0);
-    return sign * seconds;
+    return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
   };
-  const formatPace = (value) => {
-    const rounded = Math.round(value);
-    const abs = Math.abs(rounded);
-    const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : '±';
-    const h = Math.floor(abs / 3600);
-    const m = Math.floor((abs % 3600) / 60);
-    const sec = abs % 60;
-    const body = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
-    return `${sign}${body}`;
-  };
-  const paceState = async (locator) => {
-    const text = (await locator.textContent()).trim();
-    const value = parsePace(text.split(/\s+/)[0]);
-    return {
-      text,
-      value,
-      cls: value > 0 ? 'ahead' : value < 0 ? 'behind' : 'even',
-      word: value > 0 ? 'ahead' : value < 0 ? 'behind' : 'on pace',
-    };
-  };
-
-  await page.locator('#input').fill('first - 5s\nsecond - 1s\nthird - 5s');
+  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('2pm: exercise - 20m\n2:30pm: shower - 10m\n3pm: drive - 30m');
   await page.locator('#ready').click();
   await expect(page.locator('#focus')).toHaveClass(/active/);
-  await expect(page.locator('#timer-delta')).toBeHidden();
-  await expect(page.locator('#split-flash')).toBeHidden();
+  await expect(page.locator('#task-text')).toHaveText('exercise');
 
+  await page.clock.fastForward(25 * 60 * 1000);
   await page.locator('#done').click();
-  await expect(page.locator('#split-flash')).toBeVisible();
-  await expect(page.locator('#split-flash')).toHaveClass(/ahead/);
-  await expect(page.locator('#split-flash')).toHaveCSS('animation-name', 'split-flash');
-  const split1 = await paceState(page.locator('#split-flash'));
-  expect(split1.value).toBeGreaterThan(0);
-  await expect(page.locator('#timer-delta')).toBeVisible();
-  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
-  await expect(page.locator('#timer-delta')).toHaveClass(/pulse/);
-  const cumulative1 = await paceState(page.locator('#timer-delta'));
-  expect(cumulative1.value).toBe(split1.value);
-  expect(cumulative1.text).toBe(formatPace(split1.value));
+  await expect(page.locator('#wait-actions')).toBeVisible();
+  await expect(page.locator('#split-flash')).toBeHidden();
+  await expect(page.locator('#timer-delta')).toHaveClass(/behind/);
+  const afterExercise = parsePace(await page.locator('#timer-delta').textContent());
+  expect(afterExercise).toBeGreaterThanOrEqual(295);
+  expect(afterExercise).toBeLessThanOrEqual(305);
 
-  await page.waitForTimeout(2200);
+  // Waiting through the planned gap holds bank until the next task actually starts.
+  await page.clock.fastForward(2 * 60 * 1000);
+  expect(parsePace(await page.locator('#timer-delta').textContent())).toBe(afterExercise);
+  await page.clock.fastForward(3 * 60 * 1000);
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('shower');
+  await expect(page.locator('#timer-label')).toHaveText('10:00');
+  await expect(page.locator('#timer-delta')).toHaveClass(/even/);
+  expect(parsePace(await page.locator('#timer-delta').textContent())).toBe(0);
+
+  await page.clock.fastForward(10 * 60 * 1000);
+  await page.locator('#done').click();
+  await expect(page.locator('#wait-actions')).toBeVisible();
+  await expect(page.locator('#timer-delta')).toHaveClass(/even/);
+  expect(parsePace(await page.locator('#timer-delta').textContent())).toBe(0);
+});
+
+test('a late start after a planned gap recovers only the gap and carries the rest', async ({ page }) => {
+  const parsePace = (value) => {
+    const trimmed = value.trim();
+    if (trimmed[0] === '±') return 0;
+    const sign = trimmed[0] === '-' ? -1 : 1;
+    const parts = trimmed.slice(1).split(':').map(Number);
+    return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
+  };
+  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('2pm: exercise - 20m\n2:30pm: shower - 10m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(35 * 60 * 1000);
+  await page.locator('#done').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('shower');
+  await expect(page.locator('#timer-delta')).toHaveClass(/behind/);
+  const partial = parsePace(await page.locator('#timer-delta').textContent());
+  expect(partial).toBeGreaterThanOrEqual(295);
+  expect(partial).toBeLessThanOrEqual(305);
+});
+
+test('bank carries unchanged across a back-to-back task without a planned gap', async ({ page }) => {
+  const parsePace = (value) => {
+    const trimmed = value.trim();
+    if (trimmed[0] === '±') return 0;
+    const sign = trimmed[0] === '-' ? -1 : 1;
+    const parts = trimmed.slice(1).split(':').map(Number);
+    return sign * parts.reduce((acc, part) => acc * 60 + part, 0);
+  };
+  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('2pm: exercise - 20m\n2:20pm: shower - 10m\n2:30pm: drive - 10m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(25 * 60 * 1000);
+  await page.locator('#done').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('shower');
+  await expect(page.locator('#timer-delta')).toHaveClass(/behind/);
+  const carried = parsePace(await page.locator('#timer-delta').textContent());
+  expect(carried).toBeGreaterThanOrEqual(295);
+  expect(carried).toBeLessThanOrEqual(305);
+  await page.clock.fastForward(10 * 60 * 1000);
   await page.locator('#done').click();
   await expect(page.locator('#split-flash')).toHaveClass(/behind/);
-  const split2 = await paceState(page.locator('#split-flash'));
-  expect(split2.value).toBeLessThan(0);
-  const cumulative2 = await paceState(page.locator('#timer-delta'));
-  expect(cumulative2.value).toBe(split1.value + split2.value);
-  expect(cumulative2.text).toBe(formatPace(cumulative2.value));
-  expect(await page.locator('#timer-delta').evaluate((el, cls) => el.classList.contains(cls), cumulative2.cls)).toBe(true);
+  expect(parsePace(await page.locator('#split-flash').textContent())).toBe(carried);
+  await expect(page.locator('#task-text')).toHaveText('drive');
+});
 
-  await page.waitForTimeout(350);
+test('timer holds remaining at zero with a red overtime counter', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('quick - 1s');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#timer-overtime')).toBeHidden();
+  await page.clock.fastForward(2200);
+  await expect(page.locator('#timer-label')).toHaveText('00:00');
+  await expect(page.locator('#timer-goal')).toHaveText('00:01');
+  await expect(page.locator('#timer-overtime')).toBeVisible();
+  await expect(page.locator('#timer-overtime')).toHaveText(/^\+00:0[12]$/);
+  const colors = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--pace-behind)';
+    document.body.appendChild(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { overtime: getComputedStyle(document.getElementById('timer-overtime')).color, expected };
+  });
+  expect(colors.overtime).toBe(colors.expected);
+});
+
+test('manually checked tasks use planned time as actual for totals, finished result, and history', async ({ page }) => {
+  await page.locator('#input').fill('[x] manual task - 10m\n[x] second - 5m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#finished')).toHaveClass(/active/);
+  await expect(page.locator('#finished-stats')).toHaveText('expected 15m / actual 15m');
+  await expect(page.locator('#finished-delta')).toContainText('±0:00 on pace');
+  await expect(page.locator('#finished-delta')).toHaveClass(/even/);
+  const run = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.history.v1') || '{"runs":[]}').runs.at(-1));
+  expect(run.actualSeconds).toBe(15 * 60);
+});
+
+test('restart clears done timing data and hides the bank', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('first - 1m\nsecond - 1m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(30000);
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('second');
+  await expect(page.locator('#timer-delta')).toBeVisible();
+  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
+  await page.clock.fastForward(300);
   await page.locator('#done').click();
   await expect(page.locator('#finished')).toHaveClass(/active/);
-  const finishedDelta = await paceState(page.locator('#finished-delta'));
-  await expect(page.locator('#finished-delta')).toBeVisible();
-  // Third task was completed immediately, so its split is positive and added to the cumulative result.
-  expect(finishedDelta.value).toBeGreaterThan(0);
-  expect(finishedDelta.value).toBeGreaterThan(cumulative2.value);
-  expect(finishedDelta.text).toBe(`${formatPace(finishedDelta.value)} ${finishedDelta.word}`);
-  await expect(page.locator('#finished-delta')).toHaveClass(new RegExp(finishedDelta.cls));
+  await page.locator('#finished-restart').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
   await expect(page.locator('#timer-delta')).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')));
+  expect(saved.tasks.every((t) => !t.done && t.actualSeconds === undefined && t.completedAt === undefined)).toBe(true);
 });
 
 test('rapid resize events are debounced before refitting task text', async ({ page }) => {
@@ -243,7 +440,7 @@ test('scheduled intervals continue after a done timed task and never show second
   for (const interval of intervals) expect(interval).not.toMatch(/\d+:\d+:\d+/);
 });
 
-test('editing mid-day inserts the current time between completed and pending tasks', async ({ page }) => {
+test('editing mid-day leaves the draft untouched, projects from now-cursor, and shows a non-editable now separator', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
@@ -255,72 +452,141 @@ test('editing mid-day inserts the current time between completed and pending tas
   await page.locator('#edit-focus').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
   const input = page.locator('#input');
-  const lines = (await input.inputValue()).split('\n');
+  const value = await input.inputValue();
+  const lines = value.split('\n');
+  expect(lines).toHaveLength(3);
   expect(lines[0]).toMatch(/^\[x\] first - 5 took /);
-  expect(lines[1]).toBe('2:30pm');
-  expect(lines[2]).toBe('second - 10');
-  expect(lines[3]).toBe('third - 15');
-  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('2:30');
-  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('2:40');
-  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('2:40');
-  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('2:55');
+  expect(lines[1]).toBe('second - 10');
+  expect(lines[2]).toBe('third - 15');
+  expect(value).not.toContain('2:30');
+  await expect(page.locator('.shadow-time')).toHaveCount(0);
   await expect(page.locator('#count')).toContainText('planned 25m');
   await expect(page.locator('#count')).toContainText('until 2:55 PM');
+  const separator = page.locator('#now-separator');
+  await expect(separator).toBeVisible();
+  await expect(separator).toContainText('now');
+  await expect(separator).toContainText('2:30');
+  await expect(separator).toHaveCSS('pointer-events', 'none');
+  await expect(separator).toHaveCSS('user-select', 'none');
+  const layout = await page.evaluate(() => {
+    const sep = document.getElementById('now-separator');
+    const lines = [...document.querySelectorAll('.shadow-line')];
+    const sepBox = sep.getBoundingClientRect();
+    const pendingBox = lines[1].getBoundingClientRect();
+    return {
+      position: getComputedStyle(sep).position,
+      separatorCenter: sepBox.top + sepBox.height / 2,
+      pendingTop: pendingBox.top,
+      lineHeights: lines.map((line) => line.getBoundingClientRect().height),
+      lineHeight: parseFloat(getComputedStyle(lines[0]).lineHeight),
+    };
+  });
+  expect(layout.position).toBe('absolute');
+  expect(Math.abs(layout.separatorCenter - layout.pendingTop)).toBeLessThan(2);
+  for (const height of layout.lineHeights) expect(Math.abs(height - layout.lineHeight)).toBeLessThan(0.5);
 
-  // Entering edit again in the same minute must not duplicate the anchor line.
+  // Entering edit again never mutates or accumulates time lines in the draft.
   await page.locator('#ready').click();
   await expect(page.locator('#focus')).toHaveClass(/active/);
   await page.locator('#edit-focus').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  const again = (await input.inputValue()).split('\n');
-  expect(again.filter((line) => line === '2:30pm')).toHaveLength(1);
+  expect((await input.inputValue()).split('\n')).toHaveLength(3);
+
+  await input.fill('[x] all done - 5m');
+  await expect(page.locator('#now-separator')).toBeHidden();
 });
 
-test('editing mid-day anchors overdue timed tasks to now instead of rolling to tomorrow', async ({ page }) => {
+test('running task projections use remaining time from now-cursor and flag pushed anchors red', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 14, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('exercise - 20m\n2:25pm: meeting - 30m\n2:50pm: call - 10m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(10 * 60 * 1000);
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const exerciseTime = page.locator('.shadow-line').nth(0).locator('.shadow-time');
+  await expect(exerciseTime).toContainText('2:10');
+  await expect(exerciseTime).toContainText('2:20');
+  await expect(exerciseTime).not.toHaveClass(/conflict/);
+  const meetingTime = page.locator('.shadow-line').nth(1).locator('.shadow-time');
+  await expect(meetingTime).toContainText('2:25');
+  await expect(meetingTime).toContainText('2:55');
+  await expect(meetingTime).not.toHaveClass(/conflict/);
+  const callTime = page.locator('.shadow-line').nth(2).locator('.shadow-time');
+  await expect(callTime).toContainText('2:55');
+  await expect(callTime).toContainText('3:05');
+  await expect(callTime).toHaveClass(/conflict/);
+  await expect(page.locator('#count')).toContainText('until 3:05 PM');
+});
+
+test('editing mid-day preserves user anchors and shows overdue and pushed schedule conflicts in red', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  await page.locator('#input').fill('[x] 9am: Plan - 15 took 15m\n11am: Commute - 60\nLunch - 30\nMerge - 60');
+  const original = '[x] 9am: Plan - 15 took 15m\n11am: Commute - 60\nLunch - 30\n4pm: Meeting - 30\nFollowup - 10';
+  await page.locator('#input').fill(original);
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('Commute');
+  await page.locator('#edit-focus').click();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  expect(await page.locator('#input').inputValue()).toBe(original);
+
+  const commuteTime = page.locator('.shadow-line').nth(1).locator('.shadow-time');
+  await expect(commuteTime).toContainText('2:30');
+  await expect(commuteTime).toContainText('3:30');
+  await expect(commuteTime).toHaveClass(/conflict/);
+  const colors = await page.evaluate(() => {
+    const el = document.querySelector('.shadow-line:nth-child(2) .shadow-time');
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--pace-behind)';
+    document.body.appendChild(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { actual: getComputedStyle(el).color, expected };
+  });
+  expect(colors.actual).toBe(colors.expected);
+  const meetingTime = page.locator('.shadow-line').nth(3).locator('.shadow-time');
+  await expect(meetingTime).toContainText('4:00');
+  await expect(meetingTime).not.toHaveClass(/conflict/);
+  await expect(page.locator('.shadow-line').nth(4).locator('.shadow-time')).toContainText('4:30');
+  await expect(page.locator('#count')).toContainText('until 4:40 PM');
+});
+
+test('editing mid-day leaves a future timed first task anchored and untouched', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  const original = '[x] 9am: Plan - 15 took 15m\n4pm: Meeting - 30\nFollowup - 30';
+  await page.locator('#input').fill(original);
   await page.locator('#ready').click();
   await expect(page.locator('#wait-edit')).toBeVisible();
   await page.locator('#wait-edit').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  const lines = (await page.locator('#input').inputValue()).split('\n');
-  expect(lines[0]).toMatch(/^\[x\] 9am/);
-  expect(lines[1]).toBe('2:30pm');
-  expect(lines[2]).toBe('11am: Commute - 60');
-  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('2:30');
-  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('3:30');
-  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('3:30');
-  await expect(page.locator('.shadow-line').nth(3).locator('.shadow-time')).toContainText('4:00');
-  await expect(page.locator('.shadow-line').nth(4).locator('.shadow-time')).toContainText('4:00');
-  await expect(page.locator('.shadow-line').nth(4).locator('.shadow-time')).toContainText('5:00');
-  await expect(page.locator('#count')).toContainText('planned 2h30m');
-  await expect(page.locator('#count')).toContainText('until 5:00 PM');
-});
-
-test('editing mid-day leaves a future timed first task anchored and does not touch fresh untimed lists', async ({ page }) => {
-  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
-  await page.reload();
-  await expect(page.locator('#list')).toHaveClass(/active/);
-  await page.locator('#input').fill('[x] 9am: Plan - 15 took 15m\n4pm: Meeting - 30\nFollowup - 30');
-  await page.locator('#ready').click();
-  await expect(page.locator('#wait-edit')).toBeVisible();
-  await page.locator('#wait-edit').click();
-  await expect(page.locator('#list')).toHaveClass(/active/);
-  expect(await page.locator('#input').inputValue()).toBe('[x] 9am: Plan - 15 took 15m\n4pm: Meeting - 30\nFollowup - 30');
+  expect(await page.locator('#input').inputValue()).toBe(original);
   await expect(page.locator('.shadow-line').nth(1).locator('.shadow-time')).toContainText('4:00');
   await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('4:30');
+  await expect(page.locator('.shadow-line').nth(1).locator('.shadow-time')).not.toHaveClass(/conflict/);
   await expect(page.locator('#count')).toContainText('until 5:00 PM');
+});
 
-  await page.evaluate(() => localStorage.clear());
+test('user inline anchors take precedence over a previous bare time line without editing the draft', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
   await page.reload();
   await expect(page.locator('#list')).toHaveClass(/active/);
-  await page.locator('#input').fill('first - 5\nsecond - 5');
-  const original = await page.locator('#input').inputValue();
+  const original = '2pm\n3pm: meeting - 30m\nfollowup - 10m';
+  await page.locator('#input').fill(original);
+  await expect(page.locator('#input')).toHaveValue(original);
+  const meetingTime = page.locator('.shadow-line').nth(1).locator('.shadow-time');
+  await expect(meetingTime).toContainText('3:00');
+  await expect(meetingTime).toContainText('3:30');
+  await expect(meetingTime).not.toHaveClass(/conflict/);
+  await expect(page.locator('.shadow-line').nth(2).locator('.shadow-time')).toContainText('3:30');
   await page.locator('#ready').click();
-  await expect(page.locator('#focus')).toHaveClass(/active/);
-  await page.locator('#edit-focus').click();
+  await expect(page.locator('#wait-actions')).toBeVisible();
+  await page.locator('#wait-edit').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
   expect(await page.locator('#input').inputValue()).toBe(original);
 });

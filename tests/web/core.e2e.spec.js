@@ -204,3 +204,24 @@ test('feedback submits multipart form and shows existing reports', async ({ page
   await page.keyboard.press('Escape');
   await expect(page.locator('#feedback-modal')).toBeHidden();
 });
+
+test('reload restores remaining task time and recomputes active bank', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 19, 12, 0, 0) });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await page.locator('#input').fill('first - 1m\nsecond - 1m');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await page.clock.fastForward(30000);
+  await page.locator('#done').click();
+  await expect(page.locator('#task-text')).toHaveText('second');
+  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
+  const bankBefore = await page.locator('#timer-delta').textContent();
+  await page.clock.fastForward(10000);
+  await page.reload();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('second');
+  await expect(page.locator('#timer-label')).toHaveText('00:50');
+  await expect(page.locator('#timer-delta')).toHaveText(bankBefore);
+  await expect(page.locator('#timer-delta')).toHaveClass(/ahead/);
+});
