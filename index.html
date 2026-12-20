@@ -207,6 +207,7 @@
     align-self: flex-end;
     color: var(--fg);
   }
+  .list-head .label.past { color: var(--muted); }
   .history-action {
     display: inline-flex;
     align-items: center;
@@ -571,10 +572,11 @@
   .now-separator {
     position: absolute;
     left: var(--ta-pad);
-    right: var(--ta-pad-right);
+    right: var(--ta-pad);
     z-index: 4;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.6rem;
     color: var(--muted);
     font-size: 0.62rem;
@@ -586,8 +588,7 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  .now-separator::before,
-  .now-separator::after {
+  .now-separator::before {
     content: "";
     flex: 1;
     height: 1px;
@@ -4423,6 +4424,7 @@
     els.input.blur();
     els.editor.scrollTop = 0;
     els.listLabel.textContent = `Past list · ${formatHistoryWhen(run.endedAt)}`;
+    els.listLabel.classList.add('past');
     els.ready.hidden = true;
     els.clear.hidden = true;
     els.historyReuse.hidden = false;
@@ -4479,6 +4481,7 @@
     els.editor.classList.remove('readonly-view');
     els.input.value = text;
     els.listLabel.textContent = 'Now do this';
+    els.listLabel.classList.remove('past');
     els.historyReuse.hidden = true;
     els.historyDelete.hidden = true;
     els.ready.hidden = false;
@@ -5646,10 +5649,11 @@
     for (const el of clone.querySelectorAll('[id]')) el.removeAttribute('id');
   }
   function snapshotHeader() {
-    return { label: els.listLabel.textContent };
+    return { label: els.listLabel.textContent, past: els.listLabel.classList.contains('past') };
   }
   function restoreHeader(header) {
     els.listLabel.textContent = header.label;
+    els.listLabel.classList.toggle('past', !!header.past);
   }
   function metaElements(root) {
     return {
@@ -5956,7 +5960,8 @@
       }
     }
     const labelClone = document.createElement('span');
-    labelClone.className = `${els.listLabel.className.replace(/\btext-swap\b/g, '').trim()} swipe-label-clone`;
+    const labelBase = els.listLabel.className.replace(/\b(?:text-swap|past)\b/g, '').trim();
+    labelClone.className = `${labelBase}${targetHeader.past ? ' past' : ''} swipe-label-clone`;
     labelClone.textContent = targetHeader.label;
     labelClone.setAttribute('aria-hidden', 'true');
     labelClone.style.left = `${sourceLabelRect.left - headRect.left}px`;

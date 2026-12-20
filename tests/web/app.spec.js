@@ -495,6 +495,24 @@ test('editing mid-day leaves the draft untouched, projects from now-cursor, and 
   await expect(page.locator('#now-separator')).toBeHidden();
 });
 
+test('now separator time right-aligns with scheduled task time labels', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 14, 30, 0));
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.locator('#list')).toHaveClass(/active/);
+    await page.locator('#input').fill('[x] 2:00pm: first - 5 took 5m\n3:00pm: second - 10\n4:00pm: third - 15');
+    await expect(page.locator('#now-separator')).toBeVisible();
+    const alignment = await page.evaluate(() => {
+      const label = document.getElementById('now-separator-label').getBoundingClientRect();
+      const time = document.querySelector('.shadow-time').getBoundingClientRect();
+      return { labelRight: label.right, timeRight: time.right };
+    });
+    expect(Math.abs(alignment.labelRight - alignment.timeRight)).toBeLessThan(0.5);
+  }
+});
+
 test('running task projections use remaining time from now-cursor and flag pushed anchors red', async ({ page }) => {
   await installPausedClock(page, new Date(2026, 11, 19, 14, 0, 0));
   await expect(page.locator('#list')).toHaveClass(/active/);

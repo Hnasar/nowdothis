@@ -46,6 +46,18 @@ async function installPausedClock(page, time) {
   await page.clock.pauseAt(time);
 }
 
+async function expectListLabelColor(page, cssVar) {
+  const colors = await page.locator('#list-label').evaluate((el, name) => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${name})`;
+    document.body.appendChild(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { actual: getComputedStyle(el).color, expected };
+  }, cssVar);
+  expect(colors.actual).toBe(colors.expected);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#list')).toHaveClass(/active/);
@@ -65,11 +77,13 @@ test('swiping browses past runs and preserves the live draft', async ({ page }) 
   await page.locator('#edit-focus').click();
   await expect(page.locator('#list')).toHaveClass(/active/);
   await expect(page.locator('#history-dots')).toBeVisible();
+  await expectListLabelColor(page, '--fg');
   expect(await dotsState(page)).toMatchObject({ count: 2, active: 1, label: 'Current list, 2 of 2' });
 
   await page.locator('#input').fill('fresh live draft - 5');
   await swipe(page, 1);
   await expect(page.locator('#list-label')).toContainText('Past list');
+  await expectListLabelColor(page, '--muted');
   await expect(page.locator('#input')).toHaveAttribute('readonly', '');
   await expect(page.locator('#input')).toHaveValue(/\[x\] one - 1/);
   await expect(page.locator('#input')).toHaveValue(/\[x\] two - 1/);
@@ -83,6 +97,7 @@ test('swiping browses past runs and preserves the live draft', async ({ page }) 
 
   await swipe(page, -1);
   await expect(page.locator('#list-label')).toHaveText('Now do this');
+  await expectListLabelColor(page, '--fg');
   await expect(page.locator('#input')).not.toHaveAttribute('readonly', '');
   await expect(page.locator('#input')).toHaveValue('fresh live draft - 5');
   await expect(page.locator('#ready')).toBeVisible();
