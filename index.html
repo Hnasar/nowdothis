@@ -3494,8 +3494,24 @@
     return s;
   }
 
-  function linkifyInto(el, text) {
+  function appendTextWithPunctuationBreaks(el, text) {
+    const re = /[\/\\\-_.,;:!?\)\]\}](?=\S)/g;
+    let last = 0;
+    let match;
+    while ((match = re.exec(text))) {
+      const end = match.index + 1;
+      el.appendChild(document.createTextNode(text.slice(last, end)));
+      el.appendChild(document.createElement('wbr'));
+      last = end;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function linkifyInto(el, text, { breakAtPunctuation = false } = {}) {
     el.textContent = '';
+    const appendText = (parent, value) => {
+      if (breakAtPunctuation) appendTextWithPunctuationBreaks(parent, value);
+      else parent.appendChild(document.createTextNode(value));
+    };
     const re = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
     let lastIndex = 0;
     let match;
@@ -3508,19 +3524,19 @@
       let parsed;
       try { parsed = new URL(href); } catch { continue; }
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
-      if (start > lastIndex) el.appendChild(document.createTextNode(text.slice(lastIndex, start)));
+      if (start > lastIndex) appendText(el, text.slice(lastIndex, start));
       const a = document.createElement('a');
       a.className = 'todo-link';
       a.href = parsed.href;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.draggable = false;
-      a.textContent = url;
+      appendText(a, url);
       el.appendChild(a);
       lastIndex = start + url.length;
       re.lastIndex = lastIndex;
     }
-    if (lastIndex < text.length) el.appendChild(document.createTextNode(text.slice(lastIndex)));
+    if (lastIndex < text.length) appendText(el, text.slice(lastIndex));
   }
 
   function parseDocument(text, nowMs = Date.now()) {
@@ -5031,7 +5047,7 @@
     els.waitActions.hidden = true;
     const text = task.text;
     announce(`Task: ${text}`);
-    linkifyInto(els.taskText, text);
+    linkifyInto(els.taskText, text, { breakAtPunctuation: true });
     els.progress.textContent = `${state.index + 1} / ${state.tasks.length}`;
     // scale the type down for long tasks (sizes are set in CSS per breakpoint)
     const len = text.length;

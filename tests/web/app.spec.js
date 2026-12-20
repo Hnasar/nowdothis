@@ -865,6 +865,31 @@ test('undo targets the task just completed rather than pre-checked tasks', async
   expect((await page.evaluate(() => JSON.parse(localStorage.getItem('nowdothis.v1')))).tasks[0].done).toBe(true);
 });
 
+test('long focus titles prefer wrapping at punctuation over mid-word breaks', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#input').fill('Ornaments/oatmeal - 1');
+  await page.locator('#ready').click();
+  await expect(page.locator('#focus')).toHaveClass(/active/);
+  await expect(page.locator('#task-text')).toHaveText('Ornaments/oatmeal');
+  const geometry = await page.locator('#task-text').evaluate((el) => {
+    const nodes = [...el.childNodes];
+    const wbrIndex = nodes.findIndex((node) => node.nodeName === 'WBR');
+    if (wbrIndex < 0) return null;
+    const rectsFor = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].map((rect) => ({ top: rect.top, width: rect.width }));
+    };
+    const before = nodes.slice(0, wbrIndex).flatMap(rectsFor);
+    const after = nodes.slice(wbrIndex + 1).flatMap(rectsFor);
+    return { beforeTops: before.map((rect) => rect.top), afterTops: after.map((rect) => rect.top) };
+  });
+  expect(geometry).not.toBeNull();
+  expect(new Set(geometry.beforeTops).size).toBe(1);
+  expect(new Set(geometry.afterTops).size).toBe(1);
+  expect(geometry.afterTops[0]).toBeGreaterThan(geometry.beforeTops[0]);
+});
+
 test('page itself cannot scroll or be dragged vertically', async ({ page }) => {
   await page.locator('#input').fill(Array.from({ length: 30 }, (_, i) => `task ${i + 1}`).join('\n'));
   const overflow = await page.evaluate(() => ({
