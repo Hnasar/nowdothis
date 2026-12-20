@@ -614,6 +614,44 @@ test('sharing from a past view shares the viewed past list without changing live
   await expect(page.locator('#input')).toHaveValue('live share task - 5');
 });
 
+test('past list times stay frozen to when the run was archived', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 20, 10, 47, 0));
+  await page.evaluate(() => {
+    const endedAt = new Date(2026, 11, 18, 11, 22, 0).getTime();
+    const startedAt = endedAt - 60 * 60 * 1000;
+    const runs = [{
+      id: 'frozen-past', startedAt, endedAt, completed: false,
+      draft: '8am: old plan - 1m\nold followup - 10m',
+      totalTasks: 2, completedTasks: 0, expectedMinutes: 11, actualSeconds: 0,
+      tasks: [
+        { text: 'old plan', minutes: 1, start: 480, done: false, actualSeconds: null, completedAt: null },
+        { text: 'old followup', minutes: 10, done: false, actualSeconds: null, completedAt: null },
+      ],
+    }];
+    localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+    localStorage.removeItem('nowdothis.v1');
+  });
+  await page.reload();
+  await expect(page.locator('#list')).toHaveClass(/active/);
+  await swipe(page, 1);
+  await expect(page.locator('#input')).toHaveValue('8am: old plan - 1m\nold followup - 10m');
+  const first = page.locator('.shadow-line').nth(0).locator('.shadow-time');
+  await expect(first).toContainText('11:22');
+  await expect(first).toContainText('11:23');
+  await expect(first).not.toContainText('10:47');
+  await expect(first).toHaveClass(/conflict/);
+  const second = page.locator('.shadow-line').nth(1).locator('.shadow-time');
+  await expect(second).toContainText('11:23');
+  await expect(second).toContainText('11:33');
+  await expect(page.locator('#now-separator')).toBeHidden();
+
+  await page.clock.setFixedTime(new Date(2026, 11, 21, 9, 0, 0));
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(300);
+  await expect(first).toContainText('11:22');
+  await expect(first).not.toContainText('9:00');
+});
+
 test('pulling a header-only draft does not clear it or archive an empty run', async ({ page }) => {
   await page.locator('#input').fill('2pm');
   const box = await page.locator('#list-body').boundingBox();

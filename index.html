@@ -3423,7 +3423,7 @@
     return { seconds: Math.round(seconds), rest: text.slice(0, m.index).trim() };
   }
 
-  function parseTimeToken(text) {
+  function parseTimeToken(text, nowMs = Date.now()) {
     const s = text.trim();
     const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
     if (!m) return null;
@@ -3441,7 +3441,7 @@
     if (h === 0) return min;
     if (h > 12) return h * 60 + min;
     // No am/pm: pick whichever of AM/PM is the next occurrence.
-    const now = new Date();
+    const now = new Date(nowMs);
     let best = null;
     for (const hour of [h % 12, (h % 12) + 12]) {
       const d = new Date(now);
@@ -3452,10 +3452,10 @@
     return best.minutes;
   }
 
-  function parseInlineTime(text) {
+  function parseInlineTime(text, nowMs = Date.now()) {
     const m = text.match(/^((?:\d{1,2}:\d{2}\s*(?:am|pm)?)|(?:\d{1,2}\s*(?:am|pm))|(?:\d{1,2}))\s*:(?!\s*\d)\s*(.+)$/i);
     if (!m) return null;
-    const time = parseTimeToken(m[1]);
+    const time = parseTimeToken(m[1], nowMs);
     if (time == null) return null;
     return { time, rest: m[2].trim() };
   }
@@ -3523,7 +3523,7 @@
     if (lastIndex < text.length) el.appendChild(document.createTextNode(text.slice(lastIndex)));
   }
 
-  function parseDocument(text) {
+  function parseDocument(text, nowMs = Date.now()) {
     const entries = [];
     let pendingAnchor = null;
     text.split('\n').forEach((raw, line) => {
@@ -3537,7 +3537,7 @@
         textLine = textLine.slice(m[0].length).trim();
       }
       if (!textLine) return;
-      const headerTime = parseTimeToken(textLine);
+      const headerTime = parseTimeToken(textLine, nowMs);
       if (headerTime != null) {
         pendingAnchor = headerTime;
         entries.push({ line, header: headerTime });
@@ -3545,7 +3545,7 @@
       }
       let start = null;
       let body = textLine;
-      const inline = parseInlineTime(textLine);
+      const inline = parseInlineTime(textLine, nowMs);
       if (inline) { start = inline.time; body = inline.rest; }
       let actualSeconds = null;
       if (done) {
@@ -3572,14 +3572,14 @@
     return entries;
   }
 
-  function parseLine(line) {
-    const entries = parseDocument(line);
+  function parseLine(line, nowMs = Date.now()) {
+    const entries = parseDocument(line, nowMs);
     const withTask = entries.find((e) => e.task);
     return withTask ? withTask.task : { text: '', minutes: null };
   }
 
-  function parse(text) {
-    return parseDocument(text).filter((e) => e.task).map((e) => e.task);
+  function parse(text, nowMs = Date.now()) {
+    return parseDocument(text, nowMs).filter((e) => e.task).map((e) => e.task);
   }
 
   function anchorMsFor(startMin, base = Date.now(), referenceMs = base) {
@@ -3728,9 +3728,16 @@
 
   function updateShadows() {
     const nowMs = Date.now();
-    const entries = parseDocument(els.input.value);
+    const historyRun = historyPos > 0 ? historyViewRun : null;
+    const parseNowMs = historyRun && Number.isFinite(historyRun.endedAt) ? historyRun.endedAt : nowMs;
+    const entries = parseDocument(els.input.value, parseNowMs);
     const tasks = entries.filter((e) => e.task).map((e) => e.task);
-    const schedule = computeSchedule(tasks, nowMs, historyPos > 0 ? null : activeScheduleState(nowMs));
+    let schedule;
+    if (historyRun && Array.isArray(historyRun.schedule) && historyRun.schedule.length === tasks.length) {
+      schedule = historyRun.schedule;
+    } else {
+      schedule = computeSchedule(tasks, historyRun ? parseNowMs : nowMs, historyRun ? null : activeScheduleState(nowMs));
+    }
     const byLine = new Map();
     const conflictLines = new Set();
     const doneLines = new Set();
@@ -4068,6 +4075,15 @@
     const defaultMins = Number.isFinite(run.defaultMinutes) && run.defaultMinutes > 0 && run.defaultMinutes <= 1440
       ? Math.round(run.defaultMinutes)
       : null;
+    const schedule = Array.isArray(run.schedule)
+      ? run.schedule.map((slot) => (
+        slot && typeof slot === 'object' &&
+        typeof slot.startMs === 'number' && Number.isFinite(slot.startMs) &&
+        typeof slot.endMs === 'number' && Number.isFinite(slot.endMs)
+          ? { startMs: slot.startMs, endMs: slot.endMs, conflict: !!slot.conflict }
+          : null
+      ))
+      : null;
     return {
       id: run.id,
       startedAt,
@@ -4079,6 +4095,7 @@
       expectedMinutes,
       actualSeconds,
       defaultMinutes: defaultMins,
+      schedule,
       tasks,
     };
   }
@@ -4184,17 +4201,21 @@
     const expectedMinutes = state.tasks.reduce((sum, t) => sum + (t.minutes || plannedDefaultMinutes()), 0);
     const actualSeconds = tasks.reduce((sum, t) => sum + (t.done ? actualSecondsForPace(t) : 0), 0);
     const endedAt = Date.now();
+    const draft = editorTextFromState();
+    const draftTasks = parse(draft, endedAt);
+    const schedule = computeSchedule(draftTasks, endedAt, null);
     return {
       id: state.runId || newId(),
       startedAt: state.runStartedAt || endedAt,
       endedAt,
       completed: !!completed,
-      draft: editorTextFromState(),
+      draft,
       totalTasks: tasks.length,
       completedTasks,
       expectedMinutes,
       actualSeconds,
       defaultMinutes: plannedDefaultMinutes(),
+      schedule,
       tasks,
     };
   }

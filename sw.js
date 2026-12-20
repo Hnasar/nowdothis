@@ -1,4 +1,4 @@
-const CACHE = 'nowdothis-v62';
+const CACHE = 'nowdothis-v63';
 const PRESENCE_CACHE = 'nowdothis-presence-v1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const VAPID_PUBLIC_KEY = 'BCOOBAzp9v6NPDZs3MuP96QRR1AX6RF2uz5bdWPLN0HdS-COqkN6yucxkcXBIwerw8qW00ez-3ITUrKON08SJmQ';
