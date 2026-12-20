@@ -5,6 +5,25 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#list')).toHaveClass(/active/);
 });
 
+async function swipeToPast(page) {
+  const box = await page.locator('#list-body').boundingBox();
+  const y = box.y + 40;
+  const startX = box.x + box.width / 2;
+  const endX = startX + Math.round(box.width * 0.55);
+  await page.evaluate(({ y, startX, endX }) => {
+    const fire = (type, x) => {
+      const target = type === 'pointerdown' ? document.getElementById('input') : window;
+      target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 61, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y,
+      }));
+    };
+    fire('pointerdown', startX);
+    fire('pointermove', endX);
+    fire('pointerup', endX);
+  }, { y, startX, endX });
+  await page.waitForTimeout(520);
+}
+
 test('text above and below the editor are equally spaced, share typography, and center the dot visualizer', async ({ page }) => {
   await page.evaluate(() => {
     const now = Date.now();
@@ -129,6 +148,57 @@ test('main and side action button heights match across all screens', async ({ pa
     expect(waitSide).toBe(sideHeight);
     expect(peek).toBe(sideHeight);
     expect(Math.abs(await centerY('#wait-now') - doneCenter)).toBeLessThan(0.5);
+  }
+});
+
+test('edit-window icon buttons match the corner toggle and small side buttons', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
+    await page.evaluate(() => {
+      const now = Date.now();
+      const runs = [0, 1].map((i) => ({
+        id: `icon-size-${i}`,
+        startedAt: now - 10000 + i,
+        endedAt: now - 5000 + i,
+        completed: true,
+        draft: `past task ${i + 1}`,
+        totalTasks: 1,
+        completedTasks: 1,
+        expectedMinutes: 1,
+        actualSeconds: 60,
+        tasks: [{ text: `past task ${i + 1}`, minutes: 1, done: true, actualSeconds: 60, completedAt: now - 5000 + i }],
+      }));
+      localStorage.setItem('nowdothis.history.v1', JSON.stringify({ version: 1, runs }));
+      localStorage.removeItem('nowdothis.v1');
+    });
+    await page.reload();
+    await expect(page.locator('#list')).toHaveClass(/active/);
+    await swipeToPast(page);
+    await expect(page.locator('#history-delete')).toBeVisible();
+    await page.locator('#history-delete').click();
+    await expect(page.locator('#history-undo')).toBeVisible();
+    await page.waitForTimeout(240);
+    const boxes = await page.evaluate(() => {
+      const box = (selector) => {
+        const r = document.querySelector(selector).getBoundingClientRect();
+        return { width: r.width, height: r.height, centerY: r.top + r.height / 2 };
+      };
+      return {
+        corner: box('#corner-toggle'),
+        tool: box('.tool summary'),
+        undo: box('#history-undo'),
+        del: box('#history-delete'),
+        reuse: box('#history-reuse'),
+      };
+    });
+    for (const key of ['tool', 'del', 'reuse']) {
+      expect(Math.abs(boxes[key].width - boxes.corner.width)).toBeLessThan(0.5);
+      expect(Math.abs(boxes[key].height - boxes.corner.height)).toBeLessThan(0.5);
+      expect(Math.abs(boxes[key].height - boxes.undo.height)).toBeLessThan(0.5);
+    }
+    for (const key of ['tool', 'undo', 'del', 'reuse']) {
+      expect(Math.abs(boxes[key].centerY - boxes.del.centerY)).toBeLessThan(0.5);
+    }
   }
 });
 
