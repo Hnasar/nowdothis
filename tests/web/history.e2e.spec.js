@@ -1095,8 +1095,8 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   await page.locator('#history-delete').click();
   await expect(page.locator('#list-body')).toHaveClass(/delete-drop/);
   await expect(page.locator('#list-body')).toHaveCSS('animation-name', 'page-delete-drop, page-delete-fade');
-  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.26s, 0.26s');
-  const fadeKeyframes = await page.evaluate(() => {
+  await expect(page.locator('#list-body')).toHaveCSS('animation-duration', '0.36s, 0.36s');
+  const deleteKeyframes = await page.evaluate(() => {
     for (const sheet of document.styleSheets) {
       for (const rule of sheet.cssRules) {
         if (rule.type === CSSRule.KEYFRAMES_RULE && rule.name === 'page-delete-fade') {
@@ -1106,7 +1106,24 @@ test('deleting a page drops it down then slides the next page in', async ({ page
     }
     return [];
   });
-  expect(fadeKeyframes).toContainEqual({ key: '20%', opacity: '0.2' });
+  expect(deleteKeyframes).toEqual([
+    { key: '0%', opacity: '1' },
+    { key: '100%', opacity: '0' },
+  ]);
+  const dropKeyframes = await page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      for (const rule of sheet.cssRules) {
+        if (rule.type === CSSRule.KEYFRAMES_RULE && rule.name === 'page-delete-drop') {
+          return [...rule.cssRules].map((frame) => ({ key: frame.keyText, transform: frame.style.transform }));
+        }
+      }
+    }
+    return [];
+  });
+  expect(dropKeyframes).toEqual([
+    { key: '0%', transform: 'translate3d(0px, 0px, 0px)' },
+    { key: '100%', transform: 'translate3d(0px, calc(100% + 60vh), 0px)' },
+  ]);
   await expect(page.locator('#history-undo')).toBeHidden();
   await expect(page.locator('#input')).toHaveValue('old task 3');
   expect((await page.locator('#editor-meta').boundingBox()).x).toBe(metaLeft);
