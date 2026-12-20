@@ -872,6 +872,7 @@ test('long focus titles prefer wrapping at punctuation over mid-word breaks', as
   await expect(page.locator('#focus')).toHaveClass(/active/);
   await expect(page.locator('#task-text')).toHaveText('Ornaments/oatmeal');
   const geometry = await page.locator('#task-text').evaluate((el) => {
+    const task = el.closest('#task');
     const nodes = [...el.childNodes];
     const wbrIndex = nodes.findIndex((node) => node.nodeName === 'WBR');
     if (wbrIndex < 0) return null;
@@ -880,6 +881,13 @@ test('long focus titles prefer wrapping at punctuation over mid-word breaks', as
       range.selectNodeContents(node);
       return [...range.getClientRects()].map((rect) => ({ top: rect.top, width: rect.width }));
     };
+    // Force a width that fits the prefix but not the whole title so the test
+    // does not depend on platform font metrics.
+    task.style.setProperty('white-space', 'nowrap');
+    task.style.setProperty('max-width', 'none');
+    const beforeWidth = rectsFor(nodes[wbrIndex - 1])[0].width;
+    task.style.removeProperty('white-space');
+    task.style.setProperty('max-width', `${beforeWidth + 1}px`);
     const before = nodes.slice(0, wbrIndex).flatMap(rectsFor);
     const after = nodes.slice(wbrIndex + 1).flatMap(rectsFor);
     return { beforeTops: before.map((rect) => rect.top), afterTops: after.map((rect) => rect.top) };
