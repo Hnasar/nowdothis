@@ -1108,6 +1108,7 @@ test('deleting a page drops it down then slides the next page in', async ({ page
   });
   expect(deleteKeyframes).toEqual([
     { key: '0%', opacity: '1' },
+    { key: '45%', opacity: '0' },
     { key: '100%', opacity: '0' },
   ]);
   const dropKeyframes = await page.evaluate(() => {
